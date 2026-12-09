@@ -1,0 +1,553 @@
+(() => {
+  "use strict";
+
+  const deckTemplate = document.querySelector("#deck-template");
+  const deckRack = document.querySelector("#decks");
+  const status = document.querySelector("#status");
+  const playMix = document.querySelector("#play-mix");
+  const playMixLabel = document.querySelector("#play-mix-label");
+  const crossfade = document.querySelector("#crossfade");
+  const masterVolume = document.querySelector("#master-volume");
+  const volumeValue = document.querySelector("#volume-value");
+  const meterFill = document.querySelector("#meter-fill");
+  const meterValue = document.querySelector("#meter-value");
+  const stageElement = document.querySelector(".stage");
+  const stageStatusLabel = document.querySelector("#stage-status-label");
+  const stageBpm = document.querySelector("#stage-bpm");
+  const beatLights = [...document.querySelectorAll("#beat-lights i")];
+  const stage = new MixStage(document.querySelector("#stage-canvas"), document.querySelector("#room-glow"));
+  const eqBands = ["low", "mid", "high"];
+  const scheduleAhead = 0.025;
+  let audio;
+  let demos;
+  let meterPeak = 0;
+  let shownBeat = -1;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function formatTime(seconds) {
+    const tenths = Math.floor(seconds * 10);
+    const minutes = Math.floor(tenths / 600);
+    const time = String(Math.floor(tenths / 10) % 60).padStart(2, "0");
+    return `${minutes}:${time}.${tenths % 10}`;
+  }
+
+  function setRangeFill(input) {
+    const span = Number(input.max) - Number(input.min);
+    const fraction = (input.valueAsNumber - Number(input.min)) / span;
+    input.style.setProperty("--range-progress", `${fraction * 100}%`);
+  }
+
+  function waveformPeaks(buffer) {
+    const count = Math.min(1000, buffer.length);
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index));
+    const peaks = new Float32Array(count);
+    for (let bin = 0; bin < count; bin++) {
+      const start = Math.floor(bin * buffer.length / count);
+      const end = Math.floor((bin + 1) * buffer.length / count);
+      const stride = Math.max(1, Math.floor((end - start) / 128));
+      for (const channel of channels) {
+        for (let sample = start; sample < end; sample += stride) {
+          peaks[bin] = Math.max(peaks[bin], Math.abs(channel[sample]));
+        }
+      }
+    }
+    return peaks;
+  }
+
+  class Deck {
+    constructor(letter, initialLevel) {
+      this.letter = letter;
+      this.position = 0;
+      this.cue = 0;
+      this.rate = 1;
+      this.loop = false;
+      this.loadVersion = 0;
+      this.previewPosition = null;
+
+      this.root = deckTemplate.content.firstElementChild.cloneNode(true);
+      this.root.dataset.deck = letter;
+      this.root.setAttribute("aria-label", `Deck ${letter}`);
+      this.ui = Object.fromEntries(Array.from(this.root.querySelectorAll("[data-part]"), element => [element.dataset.part, element]));
+      this.ui.letter.textContent = letter;
+      this.ui.load.setAttribute("aria-label", `Load track for Deck ${letter}`);
+      this.ui.seek.setAttribute("aria-label", `Seek Deck ${letter}`);
+      this.ui.level.value = initialLevel;
+      this.ui.sync.hidden = letter === "A";
+      deckRack.append(this.root);
+
+      this.ui.load.addEventListener("click", () => this.ui.file.click());
+      this.ui.file.addEventListener("change", () => {
+        const [file] = this.ui.file.files;
+        this.ui.file.value = "";
+        if (file) this.loadFile(file);
+      });
+      this.ui.play.addEventListener("click", async () => {
+        if (this.voice) {
+          this.pause(audio.context.currentTime);
+          updateMixButton();
+        } else {
+          await withAudio(when => this.play(when));
+        }
+      });
+      this.ui.cue.addEventListener("click", () => {
+        this.pause(audio?.context.currentTime);
+        this.seek(this.cue);
+        updateMixButton();
+      });
+      this.ui.loop.addEventListener("click", () => this.toggleLoop());
+      this.ui.sync.addEventListener("click", () => this.syncTo(decks[0]));
+      this.ui.beat.addEventListener("click", () => {
+        this.cue = this.positionAt(audio?.context.currentTime);
+        this.alignOnPlay = false;
+        this.drawWaveform();
+        status.textContent = `Deck ${letter} cue and first beat set to ${formatTime(this.cue)}.`;
+      });
+      this.ui.bpm.addEventListener("change", () => {
+        const value = this.ui.bpm.valueAsNumber;
+        this.bpm = Number.isFinite(value) ? clamp(value, 40, 300) : null;
+        this.ui.bpm.value = this.bpm ?? "";
+        this.alignOnPlay = false;
+        this.drawWaveform();
+        if (this.letter === "A") updateStageBpm();
+      });
+      this.ui.seek.addEventListener("input", () => {
+        this.previewPosition = this.ui.seek.valueAsNumber;
+        this.renderPosition();
+      });
+      this.ui.seek.addEventListener("change", () => this.seek(this.ui.seek.valueAsNumber));
+      this.ui.seek.addEventListener("pointercancel", () => {
+        this.previewPosition = null;
+        this.renderPosition();
+      });
+      this.ui.tempo.addEventListener("input", () => {
+        this.alignOnPlay = false;
+        this.setRate(1 + this.ui.tempo.valueAsNumber / 100);
+      });
+      for (const control of ["level", ...eqBands]) {
+        this.ui[control].addEventListener("input", () => this.updateChannel());
+      }
+      this.waveformObserver = new ResizeObserver(() => this.drawWaveform());
+      this.waveformObserver.observe(this.ui.waveform);
+      this.updateChannel();
+    }
+
+    get duration() {
+      return this.track?.buffer.duration ?? 0;
+    }
+
+    async loadFile(file) {
+      const version = ++this.loadVersion;
+      this.ui.loadLabel.textContent = "Loading…";
+      try {
+        const context = getAudio().context;
+        const buffer = await context.decodeAudioData(await file.arrayBuffer());
+        if (version !== this.loadVersion) return;
+        this.load({ title: file.name.replace(/\.[^.]+$/, "") || file.name, subtitle: "Local track", buffer });
+        status.textContent = `Loaded ${file.name} on Deck ${this.letter}. Enter its BPM to use Sync.`;
+      } catch {
+        if (version !== this.loadVersion) return;
+        this.ui.loadLabel.textContent = "Load track";
+        status.textContent = `Couldn’t open ${file.name}. Try an MP3 or WAV file.`;
+      }
+    }
+
+    load(track) {
+      this.loadVersion++;
+      this.pause(audio?.context.currentTime);
+      this.track = track;
+      this.bpm = track.bpm ?? null;
+      this.loop = Boolean(track.loop);
+      this.position = 0;
+      this.cue = 0;
+      this.previewPosition = null;
+      this.alignOnPlay = false;
+      this.peaks = waveformPeaks(track.buffer);
+      this.ui.title.textContent = track.title;
+      this.ui.title.title = track.title;
+      this.ui.subtitle.textContent = track.subtitle;
+      this.ui.bpm.value = this.bpm ?? "";
+      this.ui.seek.max = this.duration;
+      this.ui.loadLabel.textContent = "Load track";
+      this.ui.duration.textContent = formatTime(this.duration);
+      this.setRate(1);
+      this.drawWaveform();
+      this.renderTransport();
+      this.renderPosition();
+      updateMixButton();
+    }
+
+    connect(context, mixBus) {
+      const low = context.createBiquadFilter();
+      low.type = "lowshelf";
+      low.frequency.value = 220;
+      const mid = context.createBiquadFilter();
+      mid.type = "peaking";
+      mid.frequency.value = 1100;
+      mid.Q.value = 0.85;
+      const high = context.createBiquadFilter();
+      high.type = "highshelf";
+      high.frequency.value = 3800;
+      const level = context.createGain();
+      const fader = context.createGain();
+      low.connect(mid).connect(high).connect(level).connect(fader).connect(mixBus);
+      this.channel = { low, mid, high, level, fader };
+      this.updateChannel();
+    }
+
+    updateChannel() {
+      const level = this.ui.level.valueAsNumber;
+      this.ui.levelValue.textContent = `${level}%`;
+      this.ui.level.setAttribute("aria-valuetext", `${level}%`);
+      setRangeFill(this.ui.level);
+      this.setChannelGain("level", level / 100);
+      for (const band of eqBands) {
+        const value = this.ui[band].valueAsNumber;
+        this.ui[`${band}Value`].textContent = `${value > 0 ? "+" : ""}${value}`;
+        this.ui[band].setAttribute("aria-valuetext", `${value} dB`);
+        setRangeFill(this.ui[band]);
+        this.setChannelGain(band, value);
+      }
+    }
+
+    setChannelGain(control, gain) {
+      if (this.channel) this.channel[control].gain.setTargetAtTime(gain, audio.context.currentTime, 0.008);
+    }
+
+    positionAt(when = 0) {
+      if (!this.voice) return this.position;
+      const position = this.position + Math.max(0, when - this.startedAt) * this.rate;
+      return this.loop ? position % this.duration : Math.min(position, this.duration);
+    }
+
+    play(when) {
+      if (this.voice || !this.track) return;
+      let offset = this.position >= this.duration ? 0 : this.position;
+      const reference = decks[0];
+      if (this.alignOnPlay && reference.voice && this.bpm && reference.bpm) {
+        if (Math.abs(this.bpm * this.rate - reference.bpm * reference.rate) < 0.001) {
+          offset = this.alignedPosition(reference, when, offset);
+        }
+      }
+      this.alignOnPlay = false;
+      this.startVoice(when, offset);
+    }
+
+    startVoice(when, position) {
+      const context = audio.context;
+      const source = context.createBufferSource();
+      source.buffer = this.track.buffer;
+      source.loop = this.loop;
+      source.playbackRate.value = this.rate;
+      const envelope = context.createGain();
+      envelope.gain.setValueAtTime(0, when);
+      envelope.gain.linearRampToValueAtTime(1, when + 0.006);
+      source.connect(envelope).connect(this.channel.low);
+      const voice = { source, envelope };
+      source.onended = () => {
+        source.disconnect();
+        envelope.disconnect();
+        if (this.voice !== voice) return;
+        this.voice = null;
+        this.position = this.duration;
+        this.renderPosition();
+        this.renderTransport();
+        updateMixButton();
+      };
+
+      const lastSample = this.duration - 1 / source.buffer.sampleRate;
+      this.position = clamp(position, 0, lastSample);
+      this.startedAt = when;
+      source.start(when, this.position);
+      this.voice = voice;
+      this.renderTransport();
+    }
+
+    releaseVoice(when) {
+      const { source, envelope } = this.voice;
+      this.voice = null;
+      envelope.gain.cancelScheduledValues(when);
+      envelope.gain.setTargetAtTime(0, when, 0.003);
+      source.stop(when < this.startedAt ? when : when + 0.015);
+    }
+
+    pause(when) {
+      if (!this.voice) return;
+      this.position = this.positionAt(when);
+      this.releaseVoice(when);
+      this.renderTransport();
+      this.renderPosition();
+    }
+
+    seek(position) {
+      this.previewPosition = null;
+      this.alignOnPlay = false;
+      if (this.voice) {
+        const when = audio.context.currentTime + scheduleAhead;
+        this.releaseVoice(when);
+        this.startVoice(when, position);
+      } else {
+        this.position = clamp(position, 0, this.duration);
+      }
+      this.renderPosition();
+    }
+
+    toggleLoop() {
+      if (this.voice) {
+        const now = audio.context.currentTime;
+        this.position = this.positionAt(now);
+        this.startedAt = Math.max(this.startedAt, now);
+        this.voice.source.loop = !this.loop;
+      }
+      this.loop = !this.loop;
+      this.renderTransport();
+    }
+
+    setRate(rate) {
+      if (this.voice) {
+        const now = audio.context.currentTime;
+        this.position = this.positionAt(now);
+        this.startedAt = Math.max(this.startedAt, now);
+        this.voice.source.playbackRate.setValueAtTime(rate, now);
+      }
+      this.rate = rate;
+      const percentage = (rate - 1) * 100;
+      const display = `${percentage > 0.05 ? "+" : ""}${percentage.toFixed(1)}%`;
+      this.ui.tempo.value = percentage.toFixed(1);
+      this.ui.tempoValue.textContent = display;
+      this.ui.tempo.setAttribute("aria-valuetext", display);
+      setRangeFill(this.ui.tempo);
+      if (this.letter === "A") updateStageBpm();
+    }
+
+    alignedPosition(reference, when, position) {
+      const referenceBeat = (reference.positionAt(when) - reference.cue) * reference.bpm / 60;
+      const phase = referenceBeat - Math.floor(referenceBeat);
+      const beatLength = 60 / this.bpm;
+      const nearestBeat = Math.round((position - this.cue) / beatLength - phase);
+      let aligned = this.cue + (nearestBeat + phase) * beatLength;
+      if (aligned < 0) aligned += beatLength;
+      if (aligned >= this.duration) aligned -= beatLength;
+      return clamp(aligned, 0, this.duration);
+    }
+
+    syncTo(reference) {
+      if (!this.bpm || !reference.bpm) {
+        status.textContent = `Enter the track BPM on Decks A and ${this.letter} to sync them.`;
+        return;
+      }
+      const target = reference.bpm * reference.rate;
+      const rate = target / this.bpm;
+      if (rate < 0.5 || rate > 1.5) {
+        status.textContent = `Matching Deck A’s ${target.toFixed(1)} BPM is outside Deck ${this.letter}’s tempo range.`;
+        return;
+      }
+
+      if (this.voice && reference.voice) {
+        const when = audio.context.currentTime + scheduleAhead;
+        const offset = this.alignedPosition(reference, when, this.positionAt(when));
+        this.releaseVoice(when);
+        this.setRate(rate);
+        this.startVoice(when, offset);
+      } else {
+        this.setRate(rate);
+      }
+      this.alignOnPlay = !this.voice;
+      status.textContent = `Deck ${this.letter} matched Deck A at ${target.toFixed(1)} BPM.`;
+    }
+
+    renderTransport() {
+      const playing = Boolean(this.voice);
+      this.root.dataset.playing = playing;
+      this.ui.play.setAttribute("aria-label", `${playing ? "Pause" : "Play"} Deck ${this.letter}`);
+      this.ui.playLabel.textContent = playing ? "Pause" : "Play";
+      this.ui.loop.setAttribute("aria-pressed", this.loop);
+    }
+
+    renderPosition() {
+      const position = this.previewPosition ?? this.positionAt(audio?.context.currentTime);
+      this.ui.waveform.style.setProperty("--position", `${this.duration ? position * 100 / this.duration : 0}%`);
+      if (this.previewPosition === null) this.ui.seek.value = position;
+      const display = formatTime(position);
+      if (this.ui.time.textContent !== display) {
+        this.ui.time.textContent = display;
+        this.ui.seek.setAttribute("aria-valuetext", display);
+      }
+    }
+
+    drawWaveform() {
+      const width = this.ui.canvas.clientWidth;
+      const height = this.ui.canvas.clientHeight;
+      if (!width || !height || !this.peaks) return;
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      this.ui.canvas.width = Math.round(width * scale);
+      this.ui.canvas.height = Math.round(height * scale);
+      const context = this.ui.canvas.getContext("2d");
+      const color = getComputedStyle(this.root).getPropertyValue(`--deck-${this.letter.toLowerCase()}`).trim();
+      context.scale(scale, scale);
+
+      const center = height / 2;
+      const barSpacing = this.bpm ? (240 / this.bpm) * width / this.duration : 32;
+      const spacing = barSpacing * Math.max(1, Math.ceil(23 / barSpacing));
+      const marker = this.cue * width / this.duration;
+      this.ui.waveform.style.setProperty("--cue-position", `${this.cue * 100 / this.duration}%`);
+      context.fillStyle = "#ffffff16";
+      context.fillRect(0, center, width, 1);
+      for (let x = marker % spacing; x < width; x += spacing) context.fillRect(x, 0, 1, height);
+
+      const fill = context.createLinearGradient(0, 0, 0, height);
+      fill.addColorStop(0, `${color}56`);
+      fill.addColorStop(0.5, color);
+      fill.addColorStop(1, `${color}56`);
+      context.fillStyle = fill;
+      const counts = Math.max(1, Math.floor(width / 3));
+      const maximum = Math.max(...this.peaks, 0.05);
+      for (let bar = 0; bar < counts; bar++) {
+        const start = Math.floor(bar * this.peaks.length / counts);
+        const end = Math.floor((bar + 1) * this.peaks.length / counts);
+        const peak = Math.max(...this.peaks.subarray(start, Math.max(start + 1, end)));
+        const amplitude = Math.max(1.2, (peak / maximum) ** 0.76 * (center - 7));
+        context.fillRect(bar * width / counts, center - amplitude, 2, amplitude * 2);
+      }
+    }
+  }
+
+  const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
+
+  function getAudio() {
+    if (audio) return audio;
+    const context = new AudioContext();
+    const mixBus = context.createGain();
+    const master = context.createGain();
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -8;
+    compressor.ratio.value = 12;
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.minDecibels = -82;
+    analyser.maxDecibels = -14;
+    analyser.smoothingTimeConstant = 0.33;
+    mixBus.connect(master).connect(compressor).connect(analyser).connect(context.destination);
+    audio = {
+      context, master, analyser,
+      meterSamples: new Float32Array(analyser.fftSize),
+      spectrum: new Uint8Array(analyser.frequencyBinCount),
+      hzPerBin: context.sampleRate / analyser.fftSize
+    };
+    for (const deck of decks) deck.connect(context, mixBus);
+    updateCrossfade();
+    updateMasterVolume();
+    return audio;
+  }
+
+  async function withAudio(action) {
+    try {
+      const { context } = getAudio();
+      if (context.state !== "running") await context.resume();
+      action(context.currentTime + scheduleAhead);
+      updateMixButton();
+    } catch {
+      status.textContent = "Audio playback couldn’t start. Try Play again.";
+    }
+  }
+
+  function updateBeatLights() {
+    const reference = decks[0];
+    let beat = -1;
+    if (reference.voice && reference.bpm) {
+      const position = reference.positionAt(audio.context.currentTime) - reference.cue;
+      if (position >= 0) beat = Math.floor(position * reference.bpm / 60) % beatLights.length;
+    }
+    if (shownBeat === beat) return;
+    shownBeat = beat;
+    beatLights.forEach((light, index) => { light.dataset.hit = index === beat; });
+  }
+
+  function updateStageBpm() {
+    const reference = decks[0];
+    stageBpm.textContent = reference.bpm ? (reference.bpm * reference.rate).toFixed(1) : "—";
+  }
+
+  function renderOutput() {
+    for (const deck of decks) {
+      if (deck.voice) deck.renderPosition();
+    }
+    updateBeatLights();
+    audio.analyser.getFloatTimeDomainData(audio.meterSamples);
+    let peak = 0;
+    for (const sample of audio.meterSamples) peak = Math.max(peak, Math.abs(sample));
+    meterPeak = Math.max(peak, meterPeak * 0.94);
+    const decibels = 20 * Math.log10(meterPeak);
+    meterFill.style.setProperty("--meter", `${clamp((decibels + 60) * 100 / 60, 0, 100)}%`);
+    const display = decibels > -60 ? `${Math.round(decibels)} dB` : "−∞ dB";
+    if (meterValue.textContent !== display) meterValue.textContent = display;
+    return peak;
+  }
+
+  function renderFrame(timestamp) {
+    const peak = audio ? renderOutput() : 0;
+    if (peak > 0.003) {
+      audio.analyser.getByteFrequencyData(audio.spectrum);
+      stage.draw(timestamp, audio.spectrum, audio.hzPerBin, peak);
+    } else {
+      stage.draw(timestamp, null, 0, 0);
+    }
+    requestAnimationFrame(renderFrame);
+  }
+
+  function updateMixButton() {
+    const playing = decks.every(deck => deck.voice);
+    const live = decks.some(deck => deck.voice);
+    playMix.dataset.playing = playing;
+    playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
+    stageElement.dataset.live = live;
+    stageStatusLabel.textContent = live ? "Playing" : "Standby";
+  }
+
+  function updateCrossfade() {
+    const angle = crossfade.valueAsNumber * Math.PI / 200;
+    decks[0].setChannelGain("fader", Math.cos(angle));
+    decks[1].setChannelGain("fader", Math.sin(angle));
+    const percentage = crossfade.valueAsNumber;
+    crossfade.setAttribute("aria-valuetext", percentage === 50 ? "Centered" : `${100 - percentage}% toward A, ${percentage}% toward B`);
+  }
+
+  function updateMasterVolume() {
+    const level = masterVolume.valueAsNumber;
+    volumeValue.textContent = `${level}%`;
+    masterVolume.setAttribute("aria-valuetext", `${level}%`);
+    setRangeFill(masterVolume);
+    if (audio) audio.master.gain.setTargetAtTime(level / 100, audio.context.currentTime, 0.008);
+  }
+
+  function loadDemos() {
+    demos ??= createDemoTracks();
+    decks.forEach((deck, index) => deck.load(demos[index]));
+    status.textContent = "Demo set loaded.";
+  }
+
+  crossfade.addEventListener("input", updateCrossfade);
+  masterVolume.addEventListener("input", updateMasterVolume);
+  for (const choice of document.querySelectorAll(".scene-switch input")) {
+    choice.addEventListener("change", () => { if (choice.checked) stage.setScene(choice.value); });
+  }
+  document.querySelector("#load-demos").addEventListener("click", loadDemos);
+  playMix.addEventListener("click", async () => {
+    if (decks.every(deck => deck.voice)) {
+      const now = audio.context.currentTime;
+      for (const deck of decks) deck.pause(now);
+      updateMixButton();
+    } else {
+      await withAudio(when => {
+        for (const deck of decks) deck.play(when);
+      });
+    }
+  });
+
+  updateCrossfade();
+  updateMasterVolume();
+  loadDemos();
+  requestAnimationFrame(renderFrame);
+})();
