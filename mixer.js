@@ -19,7 +19,6 @@
   const eqBands = ["low", "mid", "high"];
   const scheduleAhead = 0.025;
   let audio;
-  let demos;
   let meterPeak = 0;
   let shownBeat = -1;
 
@@ -73,16 +72,39 @@
       this.ui = Object.fromEntries(Array.from(this.root.querySelectorAll("[data-part]"), element => [element.dataset.part, element]));
       this.ui.letter.textContent = letter;
       this.ui.load.setAttribute("aria-label", `Load track for Deck ${letter}`);
+      this.ui.unload.setAttribute("aria-label", `Unload Deck ${letter}`);
+      this.ui.emptyAction.setAttribute("aria-label", `Choose music for Deck ${letter}`);
       this.ui.seek.setAttribute("aria-label", `Seek Deck ${letter}`);
       this.ui.level.value = initialLevel;
       this.ui.sync.hidden = letter === "A";
       deckRack.append(this.root);
 
-      this.ui.load.addEventListener("click", () => this.ui.file.click());
-      this.ui.file.addEventListener("change", () => {
-        const [file] = this.ui.file.files;
-        this.ui.file.value = "";
-        if (file) this.loadFile(file);
+      this.ui.load.addEventListener("click", () => picker.open(this));
+      this.ui.emptyAction.addEventListener("click", () => picker.open(this));
+      this.ui.unload.addEventListener("click", () => {
+        this.load(null);
+        status.textContent = `Unloaded Deck ${letter}.`;
+      });
+      this.ui.credits.addEventListener("click", () => picker.showCredits(this.track.credits));
+      this.root.addEventListener("dragover", event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        this.root.classList.add("dragging");
+      });
+      this.root.addEventListener("dragleave", event => {
+        if (!this.root.contains(event.relatedTarget)) this.root.classList.remove("dragging");
+      });
+      this.root.addEventListener("drop", async event => {
+        event.preventDefault();
+        this.root.classList.remove("dragging");
+        const [file] = event.dataTransfer.files;
+        if (!file) return;
+        try {
+          await this.importTrack(() => localAudio(file));
+        } catch (error) {
+          status.textContent = error.message;
+        }
       });
       this.ui.play.addEventListener("click", async () => {
         if (this.voice) {
@@ -138,19 +160,34 @@
       return this.track?.buffer.duration ?? 0;
     }
 
-    async loadFile(file) {
+    async importTrack(read, current = () => true) {
       const version = ++this.loadVersion;
+      const valid = () => version === this.loadVersion && current();
       this.ui.loadLabel.textContent = "Loading…";
       try {
-        const context = getAudio().context;
-        const buffer = await context.decodeAudioData(await file.arrayBuffer());
-        if (version !== this.loadVersion) return;
-        this.load({ title: file.name.replace(/\.[^.]+$/, "") || file.name, subtitle: "Local track", buffer });
-        status.textContent = `Loaded ${file.name} on Deck ${this.letter}. Enter its BPM to use Sync.`;
-      } catch {
-        if (version !== this.loadVersion) return;
-        this.ui.loadLabel.textContent = "Load track";
-        status.textContent = `Couldn’t open ${file.name}. Try an MP3 or WAV file.`;
+        const { bytes, ...metadata } = await read();
+        if (!valid()) return false;
+        let data = bytes;
+        if (ArrayBuffer.isView(bytes)) {
+          data = bytes.byteLength === bytes.buffer.byteLength
+            ? bytes.buffer
+            : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        }
+        let buffer;
+        try {
+          buffer = await getAudio().context.decodeAudioData(data);
+        } catch {
+          throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
+        }
+        if (!valid()) return false;
+        this.load({ ...metadata, buffer });
+        status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}. Enter its BPM to use Sync.`;
+        return true;
+      } catch (error) {
+        if (!valid()) return false;
+        throw error;
+      } finally {
+        if (version === this.loadVersion) this.ui.loadLabel.textContent = "Load track";
       }
     }
 
@@ -158,18 +195,26 @@
       this.loadVersion++;
       this.pause(audio?.context.currentTime);
       this.track = track;
-      this.bpm = track.bpm ?? null;
-      this.loop = Boolean(track.loop);
+      this.bpm = null;
+      this.loop = false;
       this.position = 0;
       this.cue = 0;
       this.previewPosition = null;
       this.alignOnPlay = false;
-      this.peaks = waveformPeaks(track.buffer);
-      this.ui.title.textContent = track.title;
-      this.ui.title.title = track.title;
-      this.ui.subtitle.textContent = track.subtitle;
+      this.peaks = track ? waveformPeaks(track.buffer) : null;
+      this.root.dataset.loaded = Boolean(track);
+      this.ui.emptyAction.hidden = Boolean(track);
+      this.ui.unload.hidden = !track;
+      this.ui.credits.hidden = !track?.credits;
+      for (const control of ["play", "cue", "loop", "sync", "beat", "bpm", "tempo", "seek"]) {
+        this.ui[control].disabled = !track;
+      }
+      this.ui.title.textContent = track?.title || "Empty deck";
+      this.ui.title.title = track?.title || "";
+      this.ui.subtitle.textContent = track?.subtitle || "";
+      this.ui.subtitle.title = track?.subtitle || "";
       this.ui.bpm.value = this.bpm ?? "";
-      this.ui.seek.max = this.duration;
+      this.ui.seek.max = this.duration || 1;
       this.ui.loadLabel.textContent = "Load track";
       this.ui.duration.textContent = formatTime(this.duration);
       this.setRate(1);
@@ -334,6 +379,10 @@
     }
 
     syncTo(reference) {
+      if (!reference.track) {
+        status.textContent = "Load a track on Deck A to use it as the sync reference.";
+        return;
+      }
       if (!this.bpm || !reference.bpm) {
         status.textContent = `Enter the track BPM on Decks A and ${this.letter} to sync them.`;
         return;
@@ -415,6 +464,7 @@
   }
 
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
+  const picker = createMusicPicker(decks);
 
   function getAudio() {
     if (audio) return audio;
@@ -497,9 +547,14 @@
     requestAnimationFrame(renderFrame);
   }
 
+  function allLoadedDecksPlaying() {
+    return decks.some(deck => deck.track) && decks.every(deck => !deck.track || deck.voice);
+  }
+
   function updateMixButton() {
-    const playing = decks.every(deck => deck.voice);
+    const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
+    playMix.disabled = !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
     stageElement.dataset.live = live;
@@ -522,20 +577,16 @@
     if (audio) audio.master.gain.setTargetAtTime(level / 100, audio.context.currentTime, 0.008);
   }
 
-  function loadDemos() {
-    demos ??= createDemoTracks();
-    decks.forEach((deck, index) => deck.load(demos[index]));
-    status.textContent = "Demo set loaded.";
-  }
-
   crossfade.addEventListener("input", updateCrossfade);
   masterVolume.addEventListener("input", updateMasterVolume);
   for (const choice of document.querySelectorAll(".scene-switch input")) {
     choice.addEventListener("change", () => { if (choice.checked) stage.setScene(choice.value); });
   }
-  document.querySelector("#load-demos").addEventListener("click", loadDemos);
+  document.querySelector("#add-music").addEventListener("click", () => {
+    picker.open(decks.find(deck => !deck.track) || decks[0]);
+  });
   playMix.addEventListener("click", async () => {
-    if (decks.every(deck => deck.voice)) {
+    if (allLoadedDecksPlaying()) {
       const now = audio.context.currentTime;
       for (const deck of decks) deck.pause(now);
       updateMixButton();
@@ -548,6 +599,6 @@
 
   updateCrossfade();
   updateMasterVolume();
-  loadDemos();
+  for (const deck of decks) deck.load(null);
   requestAnimationFrame(renderFrame);
 })();

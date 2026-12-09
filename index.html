@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>DJ System</title>
   <link rel="stylesheet" href="mixer.css">
-  <script defer src="demo.js"></script>
+  <script defer src="music-picker.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mixer.js"></script>
 </head>
@@ -19,7 +19,7 @@
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <h1>DJ System</h1>
       </div>
-      <button id="load-demos" class="load-demos" type="button">Load demo set</button>
+      <button id="add-music" class="add-music" type="button"><span class="load-icon" aria-hidden="true"></span>Add music</button>
     </div>
   </header>
 
@@ -39,13 +39,13 @@
         </fieldset>
       </div>
       <div class="stage-controls">
-        <button id="play-mix" class="play-mix shimmer-button" type="button">
+        <button id="play-mix" class="play-mix shimmer-button" type="button" disabled>
           <span class="shimmer-spark" aria-hidden="true"><span class="shimmer-slide"><span></span></span></span>
           <span class="shimmer-backdrop" aria-hidden="true"></span>
           <span class="shimmer-content"><span class="transport-icon" aria-hidden="true"></span><span id="play-mix-label">Play mix</span></span>
         </button>
         <div class="stage-tempo">
-          <div class="bpm-display"><span id="stage-bpm">124.0</span><span>Deck A BPM</span></div>
+          <div class="bpm-display"><span id="stage-bpm">—</span><span>Deck A BPM</span></div>
           <div class="beat-lights" id="beat-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
@@ -81,7 +81,7 @@
     </section>
 
     <footer class="session-footer">
-      <p id="status" role="status">Demo set loaded.</p>
+      <p id="status" role="status">Use Add music to search online, import a playlist or choose a file.</p>
       <details>
         <summary>Beat matching</summary>
         <p>For your own tracks, enter the BPM, seek to the first beat and press Set beat. Sync on Deck B or C matches Deck A’s tempo and aligns its beats when both decks are playing. Tempo adjustments also change the pitch.</p>
@@ -90,19 +90,91 @@
     <noscript>Enable JavaScript to use the mixer.</noscript>
   </main>
 
+  <dialog id="music-picker" aria-labelledby="picker-title">
+    <header class="picker-header">
+      <h2 id="picker-title">Add music</h2>
+      <button id="close-picker" class="icon-button" type="button" aria-label="Close music picker">×</button>
+    </header>
+    <fieldset id="picker-controls">
+      <div class="picker-toolbar">
+        <div class="source-switch" role="group" aria-label="Music source">
+          <button type="button" data-panel="online" aria-pressed="true" aria-controls="online-panel">Online</button>
+          <button type="button" data-panel="files" aria-pressed="false" aria-controls="files-panel">Files &amp; playlists</button>
+        </div>
+        <label class="destination">Load into
+          <select id="target-deck">
+            <option value="A">Deck A</option>
+            <option value="B">Deck B</option>
+            <option value="C">Deck C</option>
+          </select>
+        </label>
+      </div>
+
+      <section id="online-panel">
+        <form id="music-search">
+          <label for="music-query">Search Openverse or paste a direct audio link</label>
+          <div class="search-row">
+            <input id="music-query" type="search" placeholder="Track, artist, genre or HTTPS link" autocomplete="off" required>
+            <button class="primary-action" id="search-action" type="submit">Search</button>
+          </div>
+        </form>
+        <p class="picker-hint">Search includes CC0 and CC BY music. Credits open the track’s source and license details.</p>
+        <div class="genre-search" id="genre-search" aria-label="Search by genre">
+          <button type="button">House</button>
+          <button type="button">Techno</button>
+          <button type="button">Ambient</button>
+          <button type="button">Hip hop</button>
+        </div>
+        <ul class="music-results" id="online-results" aria-label="Online tracks"></ul>
+        <button type="button" id="more-online" hidden>More results</button>
+      </section>
+
+      <section id="files-panel" hidden>
+        <div class="local-actions">
+          <button class="primary-action" id="choose-audio" type="button">Choose audio file</button>
+          <button id="choose-playlist" type="button">Import playlist</button>
+        </div>
+        <input id="audio-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus" hidden>
+        <input id="playlist-file" type="file" accept=".wpl,.m3u,.m3u8,.pls,.xspf,.json" hidden>
+        <p class="picker-hint">Open MP3, WAV and other audio files, or import WPL, M3U, M3U8, PLS and XSPF playlists.</p>
+        <p class="picker-hint">For Spotify, import a playlist or library JSON file from your account data export. Use Match file to supply the audio for each song.</p>
+        <input id="playlist-filter" type="search" aria-label="Filter playlist tracks" placeholder="Filter by song, artist or playlist" hidden>
+        <ul class="music-results" id="playlist-results" aria-label="Playlist tracks"></ul>
+        <button type="button" id="more-playlist" hidden>Show more tracks</button>
+      </section>
+    </fieldset>
+    <p id="picker-status" role="status"></p>
+  </dialog>
+
+  <dialog id="track-credits" aria-labelledby="credits-title">
+    <header class="picker-header">
+      <h2 id="credits-title">Track credits</h2>
+      <button id="close-credits" class="icon-button" type="button" aria-label="Close credits">×</button>
+    </header>
+    <textarea id="credit-text" readonly aria-label="Track attribution" rows="6"></textarea>
+    <button id="copy-credits" class="primary-action" type="button">Copy credits</button>
+    <span id="copy-status" role="status"></span>
+  </dialog>
+
   <template id="deck-template">
     <article class="deck">
       <header class="deck-header">
         <span class="deck-letter" data-part="letter"></span>
         <div class="track-details">
           <h2 data-part="title">No track loaded</h2>
-          <div class="track-subtitle" data-part="subtitle"></div>
+          <div class="track-meta">
+            <span class="track-subtitle" data-part="subtitle"></span>
+            <button class="credits" data-part="credits" type="button" hidden>Credits</button>
+          </div>
         </div>
-        <button class="load-track" data-part="load" type="button"><span class="load-icon" aria-hidden="true"></span><span data-part="loadLabel">Load track</span></button>
-        <input data-part="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus" hidden>
+        <div class="track-actions">
+          <button class="load-track" data-part="load" type="button"><span class="load-icon" aria-hidden="true"></span><span data-part="loadLabel">Load track</span></button>
+          <button class="icon-button unload" data-part="unload" type="button" title="Unload track" hidden>×</button>
+        </div>
       </header>
 
       <div class="waveform" data-part="waveform">
+        <button class="empty-action" data-part="emptyAction" type="button">Choose music or drop a file here</button>
         <canvas data-part="canvas" aria-hidden="true"></canvas>
         <span class="waveform-played" aria-hidden="true"></span>
         <span class="cue-marker" aria-hidden="true"></span>

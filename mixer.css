@@ -35,7 +35,7 @@ body {
   pointer-events: none;
 }
 
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 
 button {
   display: inline-flex;
@@ -92,7 +92,7 @@ button:disabled, input:disabled { opacity: 0.52; cursor: default; }
   padding-inline: 19px 12px;
 }
 .brand { gap: 9px; }
-.load-demos { min-height: 29px; padding-inline: 11px; font-size: 0.75rem; -webkit-app-region: no-drag; }
+.add-music { min-height: 30px; padding-inline: 12px; font-size: 0.77rem; -webkit-app-region: no-drag; border-color: #77649b; background: #443461; }
 
 h1, h2, p { margin: 0; }
 h1 { font: 600 1rem/1.1 var(--display-font); letter-spacing: 0.045em; }
@@ -249,6 +249,7 @@ h1 { font: 600 1rem/1.1 var(--display-font); letter-spacing: 0.045em; }
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
   box-shadow: 0 5px 18px #05040b65, 0 0 15px color-mix(in srgb, var(--accent) 9%, transparent);
 }
+.deck.dragging { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .deck-header {
   display: grid;
@@ -271,6 +272,11 @@ h1 { font: 600 1rem/1.1 var(--display-font); letter-spacing: 0.045em; }
 .track-details h2 { font: 600 1.1rem/1.13 var(--display-font); letter-spacing: -0.01em; }
 .track-details h2, .track-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-subtitle { color: var(--text-muted); font-size: 0.75rem; margin-top: 2px; }
+.track-meta, .track-actions { display: flex; align-items: center; gap: 6px; }
+.track-subtitle:empty { display: none; }
+.icon-button { min-width: 30px; min-height: 30px; padding: 0; font-size: 1.15rem; line-height: 1; }
+.unload { min-width: 25px; min-height: 29px; color: var(--text-muted); font-size: 1rem; }
+.credits { min-height: 22px; padding: 0 2px; border: 0; background: transparent; color: #c9b4ff; font-size: 0.73rem; text-decoration: underline; text-underline-offset: 2px; }
 .load-track { min-height: 29px; gap: 6px; padding-inline: 8px; font-size: 0.72rem; }
 .load-icon, .load-icon::before { width: 8px; height: 1px; background: var(--text-soft); }
 .load-icon { position: relative; }
@@ -286,6 +292,19 @@ h1 { font: 600 1rem/1.1 var(--display-font); letter-spacing: 0.045em; }
 }
 
 .waveform:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deck[data-loaded="false"] .waveform > :not(.empty-action) { visibility: hidden; }
+.empty-action {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 8px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 37%, transparent);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  color: var(--accent);
+  font-size: 0.78rem;
+  white-space: normal;
+}
+.empty-action:hover { background: color-mix(in srgb, var(--accent) 11%, transparent); }
 .waveform canvas { display: block; width: 100%; height: 100%; }
 .waveform-played, .cue-marker, .playhead { position: absolute; inset-block: 0; pointer-events: none; }
 .waveform-played { left: 0; width: var(--position, 0%); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -426,6 +445,82 @@ input[type="range"]::-moz-range-thumb {
 .session-footer details { max-width: 370px; }
 .session-footer summary { color: var(--text-soft); cursor: pointer; }
 .session-footer details p { margin-top: 5px; }
+
+#music-picker, #track-credits {
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100vh - 76px);
+  padding: 22px;
+  border: 1px solid #524662;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #231d33, #171522 55%);
+  color: #f5f1fc;
+  box-shadow: 0 20px 85px #000b;
+  scrollbar-width: thin;
+}
+dialog::backdrop { background: #060511a8; backdrop-filter: blur(5px); }
+#track-credits { width: min(500px, calc(100% - 32px)); }
+#credit-text {
+  width: 100%;
+  margin-block: 17px;
+  padding: 12px;
+  border: 1px solid #51455f;
+  border-radius: 8px;
+  background: #100f1a;
+  color: var(--text-soft);
+  font: 0.84rem/1.55 "Segoe UI", system-ui, sans-serif;
+  resize: vertical;
+}
+#copy-status { margin-left: 8px; color: var(--text-muted); font-size: 0.8rem; }
+.picker-header, .picker-toolbar, .destination, .source-switch, .search-row, .local-actions, .genre-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.picker-header, .picker-toolbar { justify-content: space-between; }
+.picker-header h2 { font: 600 1.45rem var(--display-font); }
+#picker-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.picker-toolbar { flex-wrap: wrap; margin-block: 17px; }
+.source-switch { padding: 3px; gap: 2px; border: 1px solid #42374f; border-radius: 10px; background: #100e1b; }
+.source-switch button { min-height: 30px; border: 0; background: transparent; color: var(--text-muted); }
+.source-switch button[aria-pressed="true"] { background: #433656; color: #fff; }
+#music-picker input[type="search"], .destination select {
+  min-width: 0;
+  height: 37px;
+  padding-inline: 10px;
+  border: 1px solid #51455f;
+  border-radius: 7px;
+  background: #100f1a;
+  color: #f3eefd;
+  font-size: 0.86rem;
+}
+.destination select { height: 33px; cursor: pointer; }
+.search-row { margin-top: 7px; }
+.search-row input, #playlist-filter { width: 100%; }
+.primary-action { background: #c2a9ff; color: #1e142f; border-color: #d3c0ff; }
+.primary-action:hover { background: #d7c6ff; border-color: #e2d5ff; }
+.picker-hint, #picker-status { margin-top: 10px; color: #bfb7cf; font-size: 0.8rem; line-height: 1.5; }
+#picker-status[data-error="true"] { color: #ffb8aa; }
+#picker-status:empty, .music-results:empty { display: none; }
+.genre-search, .local-actions { flex-wrap: wrap; }
+.genre-search { margin-top: 13px; gap: 6px; }
+.genre-search button { min-height: 28px; padding-inline: 11px; border-radius: 16px; font-size: 0.74rem; }
+#playlist-filter { margin-top: 15px; }
+.music-results {
+  max-height: min(34vh, 330px);
+  margin: 15px 0 5px;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.music-results li { display: flex; align-items: center; gap: 11px; padding-block: 10px; border-top: 1px solid #373144; }
+.music-results li > div { flex: 1; min-width: 0; }
+.music-results strong, .music-results span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-results strong { font-size: 0.87rem; font-weight: 610; }
+.music-results span { color: var(--text-muted); margin-top: 3px; font-size: 0.76rem; }
+.music-results button { min-height: 30px; }
+#more-online, #more-playlist { margin-top: 6px; }
 
 @media (max-width: 920px) {
   .console { width: calc(100% - 24px); }

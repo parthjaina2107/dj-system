@@ -1,12 +1,17 @@
 {
   "name": "dj-system",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "build": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0",
+    "saxes": "6.0.0"
   },
   "devDependencies": {
     "electron": "45.6.2",
@@ -18,10 +23,13 @@
     "artifactName": "DJ System.exe",
     "files": [
       "main.cjs",
+      "preload.cjs",
+      "music-sources.cjs",
+      "playlists.cjs",
       "index.html",
       "mixer.css",
       "mixer.js",
-      "demo.js",
+      "music-picker.js",
       "stage.js",
       "assets/icon.ico",
       "THIRD-PARTY-NOTICES.md"
