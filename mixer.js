@@ -5,6 +5,9 @@
   const deckRack = document.querySelector("#decks");
   const status = document.querySelector("#status");
   const playMix = document.querySelector("#play-mix");
+  const autoButton = document.querySelector("#auto-dj");
+  let autoSet = null;
+  let startingSet = false;
   const playMixLabel = document.querySelector("#play-mix-label");
   const crossfade = document.querySelector("#crossfade");
   const masterVolume = document.querySelector("#master-volume");
@@ -193,6 +196,7 @@
     }
 
     load(track) {
+      if (autoSet) finishSet(false);
       this.loadVersion++;
       this.pause(audio?.context.currentTime);
       this.track = track;
@@ -267,6 +271,10 @@
       if (!this.voice) return this.position;
       const position = this.position + Math.max(0, when - this.startedAt) * this.rate;
       return this.loop ? position % this.duration : Math.min(position, this.duration);
+    }
+
+    get audible() {
+      return Boolean(this.voice && (!autoSet || audio.context.currentTime >= this.startedAt));
     }
 
     play(when) {
@@ -410,7 +418,7 @@
     }
 
     renderTransport() {
-      const playing = Boolean(this.voice);
+      const playing = this.audible;
       this.root.dataset.playing = playing;
       this.ui.play.setAttribute("aria-label", `${playing ? "Pause" : "Play"} Deck ${this.letter}`);
       this.ui.playLabel.textContent = playing ? "Pause" : "Play";
@@ -541,6 +549,16 @@
   }
 
   function renderFrame(timestamp) {
+    if (autoSet) {
+      const active = autoSet.filter(item => item.deck.audible).map(item => item.deck.letter).join(" + ");
+      if (active !== autoSet.active) {
+        autoSet.active = active;
+        for (const { deck } of autoSet) deck.renderTransport();
+        updateMixButton();
+        if (active) status.textContent = "Auto DJ · " + active;
+      }
+      if (autoSet.every(item => !item.deck.voice)) finishSet(true);
+    }
     const peak = audio ? renderOutput() : 0;
     if (peak > 0.003) {
       audio.analyser.getByteFrequencyData(audio.spectrum);
@@ -558,7 +576,8 @@
   function updateMixButton() {
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
-    playMix.disabled = !decks.some(deck => deck.track);
+    autoButton.disabled = startingSet || (!autoSet && decks.filter(deck => deck.track).length < 2);
+    playMix.disabled = Boolean(autoSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
     stageElement.dataset.live = live;
@@ -581,6 +600,89 @@
     setRangeFill(masterVolume);
     if (audio) audio.master.gain.setTargetAtTime(level / 100, audio.context.currentTime, 0.008);
   }
+
+  function finishSet(completed) {
+    const set = autoSet;
+    autoSet = null;
+    const now = audio.context.currentTime;
+    for (const { deck, originalRate } of set) {
+      deck.pause(now);
+      deck.channel.fader.gain.cancelScheduledValues(now);
+      deck.channel.fader.gain.setValueAtTime(1, now);
+      deck.setRate(originalRate);
+      deck.renderTransport();
+    }
+    updateCrossfade();
+    crossfade.disabled = false;
+    deckRack.inert = false;
+    document.querySelector("#session-tracks").inert = false;
+    autoButton.textContent = "Auto DJ";
+    autoButton.setAttribute("aria-pressed", "false");
+    autoButton.title = "Play the loaded decks in order";
+    status.textContent = completed ? "Auto DJ finished the set." : "Auto DJ stopped. Manual controls are ready.";
+    updateMixButton();
+  }
+
+  function startSet(when) {
+    const loaded = decks.filter(deck => deck.track);
+    if (loaded.length < 2) return;
+    const now = audio.context.currentTime;
+    const set = [];
+    autoSet = set;
+    try {
+      for (const deck of loaded) {
+        deck.pause(now);
+        const previous = set.at(-1);
+        const item = { deck, originalRate: deck.rate };
+        set.push(item);
+        const targetRate = previous?.bpm / deck.bpm;
+        if (targetRate >= 0.92 && targetRate <= 1.08) deck.setRate(targetRate);
+        item.bpm = deck.bpm * deck.rate;
+        const offset = deck.cue < deck.duration ? deck.cue : 0;
+        const length = (deck.duration - offset) / deck.rate;
+        const gain = deck.channel.fader.gain;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(previous ? 0 : 1, now);
+        item.start = when;
+        if (previous) {
+          const overlap = Math.min(8, length / 3, previous.length / 3);
+          item.start = previous.end - overlap;
+          if (previous.bpm && Math.abs(previous.bpm - item.bpm) < 0.01) {
+            const beat = 60 / previous.bpm;
+            item.start = Math.min(previous.end, previous.start + Math.ceil((item.start - previous.start) / beat) * beat);
+          }
+          const fade = previous.deck.channel.fader.gain;
+          fade.setValueAtTime(1, item.start);
+          fade.linearRampToValueAtTime(0, previous.end);
+          gain.setValueAtTime(0, item.start);
+          gain.linearRampToValueAtTime(1, previous.end);
+        }
+        item.length = length;
+        item.end = item.start + length;
+        deck.startVoice(item.start, offset);
+        deck.voice.source.loop = false;
+      }
+      crossfade.disabled = true;
+      deckRack.inert = true;
+      document.querySelector("#session-tracks").inert = true;
+      autoButton.textContent = "Stop Auto DJ";
+      autoButton.title = "Stop the set and return to manual mixing";
+      autoButton.setAttribute("aria-pressed", "true");
+      status.textContent = "Auto DJ · " + loaded.map(deck => deck.letter).join(" → ");
+    } catch (error) {
+      finishSet(false);
+      throw error;
+    }
+  }
+
+  autoButton.addEventListener("click", async () => {
+    if (autoSet) return finishSet(false);
+    if (startingSet) return;
+    startingSet = true;
+    autoButton.disabled = true;
+    try { await withAudio(startSet); }
+    finally { startingSet = false; updateMixButton(); }
+  });
 
   crossfade.addEventListener("input", updateCrossfade);
   masterVolume.addEventListener("input", updateMasterVolume);

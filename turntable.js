@@ -116,15 +116,15 @@ function createLibrary(decks, picker) {
   });
   function refresh() {
     const loaded = decks.filter(deck => deck.track);
-    const playing = loaded.filter(deck => deck.voice);
+    const playing = loaded.filter(deck => deck.audible);
     document.querySelector("#library-empty").hidden = Boolean(loaded.length);
     decks.forEach((deck, index) => {
       const row = rows[index];
       row.hidden = !deck.track;
       if (!deck.track) return;
-      row.dataset.playing = Boolean(deck.voice);
+      row.dataset.playing = deck.audible;
       row.querySelector("span").textContent = deck.letter + " · " + deck.track.title;
-      row.title = (deck.voice ? "Pause " : "Play ") + deck.track.title + " on Deck " + deck.letter;
+      row.title = (deck.audible ? "Pause " : "Play ") + deck.track.title + " on Deck " + deck.letter;
       row.setAttribute("aria-label", row.title);
     });
     const first = playing[0] || loaded[0];
