@@ -11,6 +11,7 @@
   background: #494884;
   scrollbar-color: #cec6ff66 transparent;
 }
+#set-length { max-width: 135px; padding: 6px; color: #fff; background: #494377; border: 1px solid #ffffff55; border-radius: 8px; }
 body {
   background:
     radial-gradient(ellipse at 1% 0%, #c29add 0, transparent 42%),

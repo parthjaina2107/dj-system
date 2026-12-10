@@ -65,6 +65,11 @@
       </div>
       <div class="stage-controls">
         <button id="auto-dj" type="button" aria-pressed="false" title="Load at least two decks to play an automatic set" disabled>Auto DJ</button>
+        <select id="set-length" aria-label="Auto DJ track length">
+          <option value="30">Quick set · 30s</option>
+          <option value="60">1 min per deck</option>
+          <option value="0">Full tracks</option>
+        </select>
         <div class="stage-tempo">
           <div class="bpm-display"><span id="stage-bpm">—</span><span>Deck A BPM</span></div>
           <div class="beat-lights" id="beat-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>

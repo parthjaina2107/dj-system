@@ -37,8 +37,8 @@ For a club set, check the rights for each recording and keep any required credit
 ## Play an automatic set
 
 1. Load songs onto at least two decks. Auto DJ plays them once in deck order and skips empty decks. For example, load the opener on A and the closer on C for a two-song set.
-2. To line up the beats, enter each song’s BPM under **EQ & tempo** and use **Set beat** where you want it to start. Auto DJ can adjust the incoming song’s speed by up to 8% to match the outgoing tempo. You can also leave BPM blank for a timed crossfade.
-3. Click **Auto DJ** in the Mix room to start. Loading songs alone leaves playback idle. Each transition overlaps the songs for up to eight seconds, with shorter fades for short tracks.
+2. Choose **Quick set · 30s** (the default), **1 min per deck**, or **Full tracks** in the Mix room. The duration includes the transition. For example, with two long songs and an eight-second blend, Quick set brings in the next deck around 22 seconds after the first starts.
+3. Click **Auto DJ** to start and watch the countdown to the next deck. Auto DJ estimates the pulse of tracks with a steady beat and uses a timed fade when the estimate is uncertain. You can enter a BPM under **EQ & tempo** and use **Set beat** to refine the timing. Auto DJ adjusts tempo by up to 8% for compatible tracks.
 
 Click **Stop Auto DJ** to stop playback and return to manual mixing. You can adjust master volume during the set.
 

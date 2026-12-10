@@ -6,6 +6,7 @@
   const status = document.querySelector("#status");
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
+  const setLength = document.querySelector("#set-length");
   let autoSet = null;
   let startingSet = false;
   const playMixLabel = document.querySelector("#play-mix-label");
@@ -57,6 +58,35 @@
       }
     }
     return peaks;
+  }
+
+  // Measure positive energy changes on a 10 ms grid and look for a stable pulse.
+  function estimateBeat(buffer) {
+    const hop = Math.round(buffer.sampleRate / 100);
+    const data = buffer.getChannelData(0);
+    const count = Math.min(4500, Math.floor(data.length / hop));
+    if (count < 600) return null;
+    const onsets = new Float32Array(count);
+    let previous = 0, power = 0;
+    for (let i = 0; i < count; i++) {
+      let energy = 0;
+      for (let j = 0; j < hop; j += 4) energy += data[i * hop + j] ** 2;
+      const level = Math.sqrt(energy / hop);
+      onsets[i] = Math.max(0, level - previous);
+      power += onsets[i] ** 2;
+      previous = level;
+    }
+    let best = 0, period = 0;
+    for (let lag = 34; lag <= 85; lag++) {
+      let correlation = 0;
+      for (let i = lag; i < count; i++) correlation += onsets[i] * onsets[i - lag];
+      if (correlation > best) { best = correlation; period = lag; }
+    }
+    if (!power || best < power * 0.30) return null;
+    const phases = new Float32Array(period);
+    for (let i = 0; i < count; i++) phases[i % period] += onsets[i];
+    const phase = phases.indexOf(Math.max(...phases));
+    return { bpm: 60 * buffer.sampleRate / (period * hop), offset: phase * hop / buffer.sampleRate };
   }
 
   class Deck {
@@ -184,8 +214,8 @@
           throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
         }
         if (!valid()) return false;
-        this.load({ ...metadata, buffer });
-        status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}. Enter its BPM to use Sync.`;
+        this.load({ ...metadata, buffer, beat: estimateBeat(buffer) });
+        status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}.`;
         return true;
       } catch (error) {
         if (!valid()) return false;
@@ -290,7 +320,7 @@
       this.startVoice(when, offset);
     }
 
-    startVoice(when, position) {
+    startVoice(when, position, endPosition = this.duration) {
       const context = audio.context;
       const source = context.createBufferSource();
       source.buffer = this.track.buffer;
@@ -306,7 +336,7 @@
         envelope.disconnect();
         if (this.voice !== voice) return;
         this.voice = null;
-        this.position = this.duration;
+        this.position = endPosition;
         this.renderPosition();
         this.renderTransport();
         updateMixButton();
@@ -316,6 +346,7 @@
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
       source.start(when, this.position);
+      if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
       this.voice = voice;
       this.renderTransport();
     }
@@ -558,6 +589,12 @@
         if (active) status.textContent = "Auto DJ · " + active;
       }
       if (autoSet.every(item => !item.deck.voice)) finishSet(true);
+      if (autoSet) {
+        const next = autoSet.find(item => item.start > audio.context.currentTime);
+        const remaining = next && Math.ceil(next.start - audio.context.currentTime);
+        const label = next ? `Next · Deck ${next.deck.letter} in ${remaining}s` : `Closing deck · ${autoSet.at(-1).deck.letter}`;
+        if (stageStatusLabel.textContent !== label) stageStatusLabel.textContent = label;
+      }
     }
     const peak = audio ? renderOutput() : 0;
     if (peak > 0.003) {
@@ -614,6 +651,7 @@
     }
     updateCrossfade();
     crossfade.disabled = false;
+    setLength.disabled = false;
     deckRack.inert = false;
     document.querySelector("#session-tracks").inert = false;
     autoButton.textContent = "Auto DJ";
@@ -635,17 +673,21 @@
         const previous = set.at(-1);
         const item = { deck, originalRate: deck.rate };
         set.push(item);
-        const targetRate = previous?.bpm / deck.bpm;
+        const pulse = deck.track.beat;
+        const bpm = deck.bpm || pulse?.bpm;
+        const targetRate = previous?.bpm / bpm;
         if (targetRate >= 0.92 && targetRate <= 1.08) deck.setRate(targetRate);
-        item.bpm = deck.bpm * deck.rate;
-        const offset = deck.cue < deck.duration ? deck.cue : 0;
-        const length = (deck.duration - offset) / deck.rate;
+        item.bpm = bpm * deck.rate;
+        const cue = deck.cue || (deck.bpm ? 0 : pulse?.offset) || 0;
+        const offset = cue < deck.duration ? cue : 0;
+        const available = (deck.duration - offset) / deck.rate;
+        const length = Math.min(available, Number(setLength.value) || available);
         const gain = deck.channel.fader.gain;
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(previous ? 0 : 1, now);
         item.start = when;
         if (previous) {
-          const overlap = Math.min(8, length / 3, previous.length / 3);
+          const overlap = Math.min(previous.bpm ? 16 * 60 / previous.bpm : 8, length / 3, previous.length / 3);
           item.start = previous.end - overlap;
           if (previous.bpm && Math.abs(previous.bpm - item.bpm) < 0.01) {
             const beat = 60 / previous.bpm;
@@ -659,10 +701,11 @@
         }
         item.length = length;
         item.end = item.start + length;
-        deck.startVoice(item.start, offset);
+        deck.startVoice(item.start, offset, Math.min(deck.duration, offset + length * deck.rate));
         deck.voice.source.loop = false;
       }
       crossfade.disabled = true;
+      setLength.disabled = true;
       deckRack.inert = true;
       document.querySelector("#session-tracks").inert = true;
       autoButton.textContent = "Stop Auto DJ";
