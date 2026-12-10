@@ -2,6 +2,8 @@
 
 DJ System is a Windows desktop mixer with three decks. Aurora and Orbit animate to the mix, with ripples on bass hits.
 
+The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. The illustrations identify the decks and genres and are independent of the recordings.
+
 ## Run locally
 
 With Node.js 24 and npm installed, run these commands from the repository in PowerShell.
@@ -27,6 +29,8 @@ For a club set, check the rights for each recording and keep any required credit
 
 - Press **Play mix** to start the loaded decks together. The × button unloads a deck.
 - Use each deck's waveform to seek. Use **Cue** to return to the cue point and **Loop** to repeat the track.
+- Turn a record and release it to seek. One revolution moves 1.8 seconds. With the record focused, the arrow keys move 0.1 seconds and Shift plus an arrow moves 5 seconds. Rotation follows playback speed and respects reduced motion.
+- Expand **EQ & tempo** for the three EQ bands, BPM, tempo and beat controls.
 - The crossfader blends Decks A and B. Use Deck C's channel level to layer a third track.
 - For your own tracks, enter the BPM and use **Set beat** at the first beat. **Sync** on Deck B or C matches Deck A's tempo and aligns their beats during playback. Tempo adjustments also change pitch.
 

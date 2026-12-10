@@ -56,9 +56,9 @@ function openMixer() {
     height: Math.min(height, 900),
     minWidth: Math.min(width, 820),
     minHeight: Math.min(height, 620),
-    backgroundColor: "#0b0b13",
+    backgroundColor: "#494884",
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#10101a", symbolColor: "#c6c4d3", height: 48 },
+    titleBarOverlay: { color: "#54528c", symbolColor: "#ffffff", height: 48 },
     icon: path.join(__dirname, "assets", "icon.ico"),
     show: false,
     webPreferences: {

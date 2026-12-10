@@ -1,6 +1,6 @@
 {
   "name": "dj-system",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
@@ -28,6 +28,9 @@
       "playlists.cjs",
       "index.html",
       "mixer.css",
+      "studio.css",
+      "turntable.js",
+      "assets/*.jpg",
       "mixer.js",
       "music-picker.js",
       "stage.js",

@@ -78,6 +78,7 @@
       this.ui.level.value = initialLevel;
       this.ui.sync.hidden = letter === "A";
       deckRack.append(this.root);
+      this.disc = createTurntable(this);
 
       this.ui.load.addEventListener("click", () => picker.open(this));
       this.ui.emptyAction.addEventListener("click", () => picker.open(this));
@@ -195,6 +196,7 @@
       this.loadVersion++;
       this.pause(audio?.context.currentTime);
       this.track = track;
+      this.disc.reset();
       this.bpm = null;
       this.loop = false;
       this.position = 0;
@@ -209,9 +211,9 @@
       for (const control of ["play", "cue", "loop", "sync", "beat", "bpm", "tempo", "seek"]) {
         this.ui[control].disabled = !track;
       }
-      this.ui.title.textContent = track?.title || "Empty deck";
+      this.ui.title.textContent = track?.title || "No track loaded";
       this.ui.title.title = track?.title || "";
-      this.ui.subtitle.textContent = track?.subtitle || "";
+      this.ui.subtitle.textContent = track?.subtitle || "Drop a file or select the record";
       this.ui.subtitle.title = track?.subtitle || "";
       this.ui.bpm.value = this.bpm ?? "";
       this.ui.seek.max = this.duration || 1;
@@ -417,6 +419,7 @@
 
     renderPosition() {
       const position = this.previewPosition ?? this.positionAt(audio?.context.currentTime);
+      this.disc.render(position);
       this.ui.waveform.style.setProperty("--position", `${this.duration ? position * 100 / this.duration : 0}%`);
       if (this.previewPosition === null) this.ui.seek.value = position;
       const display = formatTime(position);
@@ -465,6 +468,7 @@
 
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
   const picker = createMusicPicker(decks);
+  const library = createLibrary(decks, picker);
 
   function getAudio() {
     if (audio) return audio;
@@ -559,6 +563,7 @@
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
     stageElement.dataset.live = live;
     stageStatusLabel.textContent = live ? "Playing" : "Standby";
+    library.refresh();
   }
 
   function updateCrossfade() {

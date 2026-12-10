@@ -262,5 +262,23 @@ function createMusicPicker(decks) {
     playlistResults.scrollTop = oldHeight;
   });
 
-  return { open, showCredits };
+  function browse(deck, term) {
+    selectPanel("online");
+    query.value = term;
+    updateSearchAction();
+    open(deck);
+    if (!isLink(term)) query.form.requestSubmit();
+  }
+
+  function openFiles(deck, spotify) {
+    selectPanel("files");
+    open(deck);
+    if (spotify) {
+      setMessage("Choose your exported Spotify playlist or library JSON, then match each song to its audio file.");
+      document.querySelector("#choose-playlist").focus();
+      playlistInput.click();
+    }
+  }
+
+  return { open, showCredits, browse, openFiles };
 }

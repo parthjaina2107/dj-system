@@ -7,6 +7,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>DJ System</title>
   <link rel="stylesheet" href="mixer.css">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="turntable.js"></script>
   <script defer src="music-picker.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mixer.js"></script>
@@ -24,13 +26,36 @@
   </header>
 
   <main class="console">
+    <aside class="library" aria-label="Music library">
+      <h2>My library</h2>
+      <form id="library-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Search online music" placeholder="Search songs, artists…" required>
+      </form>
+      <button class="feature" data-search="ambient" aria-label="Explore ambient music">
+        <small>DISCOVER</small><strong>Dreamy<br>escape</strong><span>Explore ambient ↗</span>
+      </button>
+      <h3>Browse music</h3>
+      <div class="shelves">
+        <button data-search="house music"><i class="cover portrait"></i>House<span>›</span></button>
+        <button data-search="chill electronic"><i class="cover sunset"></i>Chill electronic<span>›</span></button>
+        <button data-search="techno"><i class="cover night"></i>Techno<span>›</span></button>
+      </div>
+      <h3>Your music</h3>
+      <button id="library-files" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z"/></svg>Files &amp; playlists</button>
+      <button id="library-spotify" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h9M3 16h6M18 7v10M23 15l-5 5-5-5"/></svg>Import Spotify playlist</button>
+      <h3>In this mix</h3>
+      <p id="library-empty">Loaded tracks will appear here.</p>
+      <div id="session-tracks"></div>
+    </aside>
+    <div class="workspace">
     <section class="stage" aria-labelledby="stage-heading">
       <canvas id="stage-canvas" aria-hidden="true"></canvas>
       <div class="stage-shade" aria-hidden="true"></div>
       <div class="stage-header">
         <div>
           <div class="stage-status"><span aria-hidden="true"></span><span id="stage-status-label">Standby</span></div>
-          <h2 id="stage-heading">Live visualizer</h2>
+          <h2 id="stage-heading">Mix room</h2>
         </div>
         <fieldset class="scene-switch" aria-label="Background animation">
           <span class="scene-thumb" aria-hidden="true"></span>
@@ -39,11 +64,6 @@
         </fieldset>
       </div>
       <div class="stage-controls">
-        <button id="play-mix" class="play-mix shimmer-button" type="button" disabled>
-          <span class="shimmer-spark" aria-hidden="true"><span class="shimmer-slide"><span></span></span></span>
-          <span class="shimmer-backdrop" aria-hidden="true"></span>
-          <span class="shimmer-content"><span class="transport-icon" aria-hidden="true"></span><span id="play-mix-label">Play mix</span></span>
-        </button>
         <div class="stage-tempo">
           <div class="bpm-display"><span id="stage-bpm">—</span><span>Deck A BPM</span></div>
           <div class="beat-lights" id="beat-lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -53,15 +73,31 @@
 
     <section id="decks" class="decks" aria-label="Track decks"></section>
 
+    <footer class="session-footer">
+      <p id="status" role="status">Choose a record or drop an audio file onto a deck.</p>
+      <details>
+        <summary>Beat matching</summary>
+        <p>Open EQ &amp; tempo, enter the BPM, seek to the first beat and press Set beat. Sync on Deck B or C matches Deck A’s tempo and aligns their beats during playback. Tempo changes also affect pitch.</p>
+      </details>
+    </footer>
+    </div>
     <section class="master" aria-labelledby="master-heading">
       <div class="master-header">
-        <h2 id="master-heading">Master mixer</h2>
+        <i id="now-cover" class="cover portrait"></i>
+        <div class="now-info">
+        <h2 id="master-heading">Your mix</h2>
         <div class="meter" aria-hidden="true">
           <span class="meter-label">Output</span>
           <div class="meter-track"><span id="meter-fill"></span></div>
           <span id="meter-value" class="meter-value">−∞ dB</span>
         </div>
+        </div>
       </div>
+      <button id="play-mix" class="play-mix shimmer-button" type="button" disabled>
+        <span class="shimmer-spark" aria-hidden="true"><span class="shimmer-slide"><span></span></span></span>
+        <span class="shimmer-backdrop" aria-hidden="true"></span>
+        <span class="shimmer-content"><span class="transport-icon" aria-hidden="true"></span><span id="play-mix-label">Play mix</span></span>
+      </button>
       <div class="master-controls">
         <div class="crossfader">
           <label for="crossfade">Crossfader</label>
@@ -71,7 +107,7 @@
                    aria-describedby="crossfade-description">
             <span class="fade-end fade-b" aria-hidden="true">B</span>
           </div>
-          <p id="crossfade-description">Blend A and B. Deck C uses its own level.</p>
+          <p id="crossfade-description" class="sr-only">Blend A and B. Deck C uses its own level.</p>
         </div>
         <div class="master-volume">
           <label class="slider-label" for="master-volume">Master volume <span id="volume-value" aria-hidden="true">80%</span></label>
@@ -80,13 +116,6 @@
       </div>
     </section>
 
-    <footer class="session-footer">
-      <p id="status" role="status">Use Add music to search online, import a playlist or choose a file.</p>
-      <details>
-        <summary>Beat matching</summary>
-        <p>For your own tracks, enter the BPM, seek to the first beat and press Set beat. Sync on Deck B or C matches Deck A’s tempo and aligns its beats when both decks are playing. Tempo adjustments also change the pitch.</p>
-      </details>
-    </footer>
     <noscript>Enable JavaScript to use the mixer.</noscript>
   </main>
 
@@ -160,21 +189,27 @@
     <article class="deck">
       <header class="deck-header">
         <span class="deck-letter" data-part="letter"></span>
-        <div class="track-details">
+        <div class="track-actions">
+          <button class="load-track" data-part="load" type="button"><span class="load-icon" aria-hidden="true"></span><span data-part="loadLabel">Load track</span></button>
+          <button class="icon-button unload" data-part="unload" type="button" title="Unload track" hidden>×</button>
+        </div>
+      </header>
+      <div class="turntable">
+        <div class="platter" data-part="platter" tabindex="0">
+          <span class="vinyl" data-part="vinyl"><i class="record-label"></i></span>
+        </div>
+        <span class="arm" aria-hidden="true"><i></i></span>
+      </div>
+      <div class="track-details">
           <h2 data-part="title">No track loaded</h2>
           <div class="track-meta">
             <span class="track-subtitle" data-part="subtitle"></span>
             <button class="credits" data-part="credits" type="button" hidden>Credits</button>
           </div>
         </div>
-        <div class="track-actions">
-          <button class="load-track" data-part="load" type="button"><span class="load-icon" aria-hidden="true"></span><span data-part="loadLabel">Load track</span></button>
-          <button class="icon-button unload" data-part="unload" type="button" title="Unload track" hidden>×</button>
-        </div>
-      </header>
 
       <div class="waveform" data-part="waveform">
-        <button class="empty-action" data-part="emptyAction" type="button">Choose music or drop a file here</button>
+        <button class="empty-action" data-part="emptyAction" type="button">Choose music</button>
         <canvas data-part="canvas" aria-hidden="true"></canvas>
         <span class="waveform-played" aria-hidden="true"></span>
         <span class="cue-marker" aria-hidden="true"></span>
@@ -196,6 +231,12 @@
         <button data-part="sync" type="button" title="Match Deck A’s tempo and beats">Sync</button>
       </div>
 
+      <label class="channel-level">
+        <span class="slider-label">Level <span data-part="levelValue" aria-hidden="true"></span></span>
+        <input data-part="level" type="range" min="0" max="100">
+      </label>
+      <details class="adjustments">
+      <summary>EQ &amp; tempo</summary>
       <div class="timing">
         <label class="bpm-control">
           <span>Track BPM</span>
@@ -209,10 +250,6 @@
       </div>
 
       <div class="channel">
-        <label class="channel-level">
-          <span class="slider-label">Channel level <span data-part="levelValue" aria-hidden="true"></span></span>
-          <input data-part="level" type="range" min="0" max="100">
-        </label>
         <div class="eq" role="group" aria-label="Equalizer">
           <label>
             <span class="slider-label">Low <span data-part="lowValue" aria-hidden="true">0</span></span>
@@ -228,6 +265,7 @@
           </label>
         </div>
       </div>
+      </details>
     </article>
   </template>
 </body>
