@@ -37,7 +37,8 @@ For a club set, check the rights for each recording and keep any required credit
 ## Play an automatic set
 
 1. Load songs onto at least two decks. Auto DJ plays them once in deck order and skips empty decks. For example, load the opener on A and the closer on C for a two-song set.
-2. Choose **Quick set · 30s** (the default), **1 min per deck**, or **Full tracks** in the Mix room. The duration includes the transition. For example, with two long songs and an eight-second blend, Quick set brings in the next deck around 22 seconds after the first starts.
+2. Choose **Mashup · layers** (the default) to loop sections of the loaded songs together for 24 bars. Each deck enters one bar after the previous deck. The lead and bass shift every eight bars. Set a cue on a drum break, instrumental or vocal hook to choose the section for each deck. Mashup uses the first available BPM as the tempo reference, or a 120 BPM timing grid if none is available. Tempo changes also change pitch.
+   For sequential transitions, choose **Quick set · 30s**, **1 min per deck**, or **Full tracks**. The duration includes the transition.
 3. Click **Auto DJ** to start and watch the countdown to the next deck. Auto DJ estimates the pulse of tracks with a steady beat and uses a timed fade when the estimate is uncertain. You can enter a BPM under **EQ & tempo** and use **Set beat** to refine the timing. Auto DJ adjusts tempo by up to 8% for compatible tracks.
 
 Click **Stop Auto DJ** to stop playback and return to manual mixing. You can adjust master volume during the set.

@@ -300,6 +300,10 @@
     positionAt(when = 0) {
       if (!this.voice) return this.position;
       const position = this.position + Math.max(0, when - this.startedAt) * this.rate;
+      if (this.voice.phrase) {
+        const { offset, length } = this.voice.phrase;
+        return offset + (position - offset) % length;
+      }
       return this.loop ? position % this.duration : Math.min(position, this.duration);
     }
 
@@ -335,8 +339,8 @@
         source.disconnect();
         envelope.disconnect();
         if (this.voice !== voice) return;
+        this.position = voice.phrase ? this.positionAt(voice.phrase.endTime) : endPosition;
         this.voice = null;
-        this.position = endPosition;
         this.renderPosition();
         this.renderTransport();
         updateMixButton();
@@ -592,7 +596,9 @@
       if (autoSet) {
         const next = autoSet.find(item => item.start > audio.context.currentTime);
         const remaining = next && Math.ceil(next.start - audio.context.currentTime);
-        const label = next ? `Next · Deck ${next.deck.letter} in ${remaining}s` : `Closing deck · ${autoSet.at(-1).deck.letter}`;
+        const label = next ? `Next · Deck ${next.deck.letter} in ${remaining}s`
+          : autoSet.mashup ? `Mashup · ${active} · ${Math.round(autoSet.tempo)} BPM`
+          : `Closing deck · ${autoSet.at(-1).deck.letter}`;
         if (stageStatusLabel.textContent !== label) stageStatusLabel.textContent = label;
       }
     }
@@ -646,6 +652,11 @@
       deck.pause(now);
       deck.channel.fader.gain.cancelScheduledValues(now);
       deck.channel.fader.gain.setValueAtTime(1, now);
+      if (set.mashup) {
+        deck.channel.low.gain.cancelScheduledValues(now);
+        deck.channel.low.gain.setValueAtTime(deck.ui.low.valueAsNumber, now);
+        deck.renderPosition();
+      }
       deck.setRate(originalRate);
       deck.renderTransport();
     }
@@ -656,9 +667,69 @@
     document.querySelector("#session-tracks").inert = false;
     autoButton.textContent = "Auto DJ";
     autoButton.setAttribute("aria-pressed", "false");
-    autoButton.title = "Play the loaded decks in order";
+    autoButton.title = "Start the selected Auto DJ mode";
     status.textContent = completed ? "Auto DJ finished the set." : "Auto DJ stopped. Manual controls are ready.";
     updateMixButton();
+  }
+
+  function scheduleMashup(set, loaded, when) {
+    const bpmOf = deck => deck.bpm || deck.track.beat?.bpm;
+    const anchor = loaded.find(bpmOf);
+    const tempo = anchor ? bpmOf(anchor) * anchor.rate : 120;
+    const beat = 60 / tempo;
+    const bar = 4 * beat;
+    const end = when + 24 * bar;
+    set.mashup = true;
+    set.tempo = tempo;
+    for (const [index, deck] of loaded.entries()) {
+      deck.pause(audio.context.currentTime);
+      const start = when + index * bar;
+      set.push({ deck, start, originalRate: deck.rate });
+      const bpm = bpmOf(deck);
+      if (bpm) {
+        let ratio = tempo / bpm;
+        while (ratio > Math.SQRT2) ratio /= 2;
+        while (ratio < 1 / Math.SQRT2) ratio *= 2;
+        deck.setRate(ratio);
+      }
+      const sampleTime = 1 / deck.track.buffer.sampleRate;
+      const offset = clamp(deck.cue || deck.track.beat?.offset || 0, 0, deck.duration - sampleTime);
+      const available = deck.duration - offset;
+      const sourceBar = bar * deck.rate;
+      const bars = [8, 4, 2, 1].find(count => count * sourceBar <= available);
+      const length = bars ? bars * sourceBar : available;
+      deck.startVoice(start, offset);
+      const voice = deck.voice;
+      voice.phrase = { offset, length, endTime: end };
+      voice.source.loopStart = offset;
+      voice.source.loopEnd = offset + length;
+      voice.source.loop = true;
+      voice.source.stop(end);
+
+      const gain = deck.channel.fader.gain;
+      const bass = deck.channel.low.gain;
+      const lowSetting = deck.ui.low.valueAsNumber;
+      const now = audio.context.currentTime;
+      gain.cancelScheduledValues(now);
+      bass.cancelScheduledValues(now);
+      const leadGain = 0.84, layerGain = 0.42;
+      gain.setValueAtTime(0, now);
+      gain.setValueAtTime(0, start);
+      gain.linearRampToValueAtTime(index === 0 ? leadGain : layerGain, start + beat / 2);
+      bass.setValueAtTime(lowSetting - (index === 0 ? 0 : 14), now);
+      // Give one deck the low end at a time while every layer keeps playing.
+      for (const [section, boundary] of [[1, 8], [2, 16]]) {
+        const change = when + boundary * bar;
+        const wasLead = index === (section - 1) % loaded.length;
+        const isLead = index === section % loaded.length;
+        gain.setValueAtTime(wasLead ? leadGain : layerGain, change);
+        gain.linearRampToValueAtTime(isLead ? leadGain : layerGain, change + beat);
+        bass.setValueAtTime(lowSetting - (wasLead ? 0 : 14), change);
+        bass.linearRampToValueAtTime(lowSetting - (isLead ? 0 : 14), change + beat);
+      }
+      gain.setValueAtTime(index === 2 % loaded.length ? leadGain : layerGain, end - bar);
+      gain.linearRampToValueAtTime(0, end);
+    }
   }
 
   function startSet(when) {
@@ -668,7 +739,9 @@
     const set = [];
     autoSet = set;
     try {
-      for (const deck of loaded) {
+      if (setLength.value === "mashup") {
+        scheduleMashup(set, loaded, when);
+      } else for (const deck of loaded) {
         deck.pause(now);
         const previous = set.at(-1);
         const item = { deck, originalRate: deck.rate };
