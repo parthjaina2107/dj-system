@@ -19,7 +19,7 @@ Run `npm test` for the offline import tests. Run `npm run build` to produce the 
 
 The decks start empty. Select **Add music** and choose a destination deck, or drag an audio file onto a deck.
 
-- **Online** searches Openverse for CC0 and CC BY tracks. Choose **Load** to fetch a track, or **Credits** to view and copy its attribution. You can also paste a direct HTTPS audio link. Online files load into memory and have a 128 MB limit.
+- Under **Online**, choose **Openverse** for CC0 and CC BY music or **Jamendo** to limit that search to Jamendo recordings. Search for a title or genre, then choose **Load** to place the full recording on the selected deck, or **Play on deck** to start it immediately. **Credits** shows the artist, source and license. You can also paste a direct HTTPS audio link. Online files load into memory and have a 128 MB limit.
 - **Files & playlists** opens local audio such as MP3 and WAV. **Import playlist** reads Windows Media Player WPL files, M3U, M3U8, PLS and XSPF. Use **Match file** if a song has moved.
 - **Spotify playlists** can be imported from your account data export. Unzip the export, select **Import playlist**, and open a playlist or library JSON file. This brings in song names and artists. Choose **Match file** to supply each recording for the session. Spotify reserves direct DJ playback for supported integrations. [Spotify account data](https://support.spotify.com/article/understanding-your-data/) · [Spotify DJ integrations](https://support.spotify.com/mt/article/dj-integration/)
 

@@ -98,19 +98,22 @@ async function download(input, { signal, maxBytes, json = false }) {
     if (timeout.aborted) throw new ImportError("The connection timed out. Try again or choose a local file.");
     if (signal.aborted) throw new ImportError("Import cancelled.");
     throw new ImportError(json
-      ? "Couldn’t reach Openverse. Check your connection or use a local file."
+      ? `Couldn’t reach Openverse. Check your connection or use a local file.`
       : "Couldn’t reach this audio file. Check the link or choose a different track.");
   }
 }
 
-async function searchMusic(query, page, signal) {
+async function searchMusic(query, page, signal, catalog = "openverse") {
   if (typeof query !== "string" || !query.trim() || query.length > 200 || !Number.isInteger(page) || page < 1) {
     throw new ImportError("Enter a title, artist or genre of up to 200 characters.");
   }
+
+  if (catalog !== "openverse" && catalog !== "jamendo") throw new ImportError("Select an available music catalog.");
   const url = new URL("https://api.openverse.org/v1/audio/");
   url.search = new URLSearchParams({
     q: query.trim(), category: "music", license: "cc0,by", page_size: "12", page: String(page)
   });
+  if (catalog === "jamendo") url.searchParams.set("source", "jamendo");
   const bytes = await download(url, { signal, maxBytes: 2 * 1024 * 1024, json: true });
   const result = JSON.parse(bytes.toString("utf8"));
   if (!Array.isArray(result.results)) throw new ImportError("Openverse returned an unexpected response. Try again.");

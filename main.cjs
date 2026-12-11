@@ -30,7 +30,7 @@ function connectMusicSources(window) {
     });
   }
 
-  handle("music:search", "Couldn’t read the search results. Try again.", (signal, query, page) => searchMusic(query, page, signal));
+  handle("music:search", "Couldn’t read the search results. Try again.", (signal, query, page, catalog) => searchMusic(query, page, signal, catalog));
   handle("music:download", "Couldn’t download this track.", (signal, url) => downloadAudio(url, signal));
   handle("music:playlist", "Couldn’t read this playlist. Check the file format.", async (signal, filename) => {
     const entries = await readPlaylist(filename, signal);

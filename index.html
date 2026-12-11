@@ -148,7 +148,10 @@
 
       <section id="online-panel">
         <form id="music-search">
-          <label for="music-query">Search Openverse or paste a direct audio link</label>
+          <label class="destination">Music catalog
+            <select id="online-catalog"><option value="openverse">Openverse</option><option value="jamendo">Jamendo</option></select>
+          </label>
+          <label for="music-query">Search music or paste a direct audio link</label>
           <div class="search-row">
             <input id="music-query" type="search" placeholder="Track, artist, genre or HTTPS link" autocomplete="off" required>
             <button class="primary-action" id="search-action" type="submit">Search</button>

@@ -23,6 +23,7 @@ function createMusicPicker(decks) {
   const online = document.querySelector("#online-panel");
   const files = document.querySelector("#files-panel");
   const query = document.querySelector("#music-query");
+  const catalog = document.querySelector("#online-catalog");
   const searchAction = document.querySelector("#search-action");
   const results = document.querySelector("#online-results");
   const moreOnline = document.querySelector("#more-online");
@@ -87,7 +88,7 @@ function createMusicPicker(decks) {
     return run(`Loading audio into Deck ${deck.letter}…`, async current => {
       const loaded = await deck.importTrack(read, current);
       if (!loaded || !current()) return;
-      onLoaded?.();
+      onLoaded?.(deck);
       dialog.close();
     });
   }
@@ -120,16 +121,18 @@ function createMusicPicker(decks) {
     const subtitle = `${track.artist} · ${track.license}`;
     const row = trackRow(track.title, [subtitle, duration].filter(Boolean).join(" · "));
     row.append(action("Credits", () => showCredits(track.credits), "credits"));
-    row.append(action("Load", () => load(async () => {
+    const readTrack = async () => {
       const { bytes } = await sourceResult(window.musicSources.download(track.url));
       return { bytes, title: track.title, subtitle, credits: track.credits };
-    }), "primary-action"));
+    };
+    row.append(action("Load", () => load(readTrack)));
+    row.append(action("Play on deck", () => load(readTrack, deck => deck.ui.play.click()), "primary-action"));
     results.append(row);
   }
 
   function search(term, page = 1) {
-    return run("Searching Openverse…", async current => {
-      const response = await sourceResult(window.musicSources.search(term, page));
+    return run(`Searching ${catalog.selectedOptions[0].textContent}…`, async current => {
+      const response = await sourceResult(window.musicSources.search(term, page, catalog.value));
       if (!current()) return;
       if (page === 1) {
         results.replaceChildren();
@@ -201,6 +204,13 @@ function createMusicPicker(decks) {
     window.musicSources.cancel();
   });
   query.addEventListener("input", updateSearchAction);
+  catalog.addEventListener("change", () => {
+    results.replaceChildren();
+    moreOnline.hidden = true;
+    setMessage("");
+    const term = query.value.trim();
+    if (term && !isLink(term)) search(term);
+  });
   document.querySelector("#music-search").addEventListener("submit", event => {
     event.preventDefault();
     const text = query.value.trim();
