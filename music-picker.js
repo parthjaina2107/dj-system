@@ -57,6 +57,7 @@ function createMusicPicker(decks) {
 
   function open(deck) {
     destination.value = deck.letter;
+    refreshDeckTargets();
     setMessage("");
     dialog.showModal();
     if (!online.hidden) query.focus();
@@ -83,13 +84,17 @@ function createMusicPicker(decks) {
     }
   }
 
-  function load(read, onLoaded) {
-    const deck = decks.find(item => item.letter === destination.value);
+  function load(read, onLoaded, { deck = decks.find(item => item.letter === destination.value), keepBrowsing = false } = {}) {
     return run(`Loading audio into Deck ${deck.letter}…`, async current => {
       const loaded = await deck.importTrack(read, current);
       if (!loaded || !current()) return;
       onLoaded?.(deck);
-      dialog.close();
+      if (keepBrowsing) {
+        refreshDeckTargets();
+        setMessage(`Loaded ${deck.track.title} on Deck ${deck.letter}.`);
+      } else {
+        dialog.close();
+      }
     });
   }
 
@@ -115,33 +120,60 @@ function createMusicPicker(decks) {
     return row;
   }
 
+  function refreshDeckTargets() {
+    for (const deck of decks) {
+      const contents = deck.track?.title || "Empty";
+      destination.querySelector(`option[value="${deck.letter}"]`).textContent = `Deck ${deck.letter} · ${contents}`;
+      for (const button of results.querySelectorAll(`[data-load-deck="${deck.letter}"]`)) {
+        button.title = `Load onto Deck ${deck.letter} · ${contents}`;
+      }
+    }
+    for (const button of results.querySelectorAll(".play-result")) {
+      button.textContent = `Play on ${destination.value}`;
+      button.title = `Load and start this song on Deck ${destination.value}`;
+    }
+  }
+
   function showOnlineTrack(track) {
     const seconds = Math.floor(track.duration / 1000);
     const duration = seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
     const subtitle = `${track.artist} · ${track.license}`;
     const row = trackRow(track.title, [subtitle, duration].filter(Boolean).join(" · "));
-    row.append(action("Credits", () => showCredits(track.credits), "credits"));
+    if (track.credits) row.append(action("Credits", () => showCredits(track.credits), "credits"));
     const readTrack = async () => {
       const { bytes } = await sourceResult(window.musicSources.download(track.url));
       return { bytes, title: track.title, subtitle, credits: track.credits };
     };
-    row.append(action("Load", () => load(readTrack)));
-    row.append(action("Play on deck", () => load(readTrack, deck => deck.ui.play.click()), "primary-action"));
+    const targets = document.createElement("div");
+    targets.className = "result-decks";
+    targets.setAttribute("role", "group");
+    targets.setAttribute("aria-label", `Load ${track.title}`);
+    for (const deck of decks) {
+      const button = action(deck.letter, () => load(readTrack, null, { deck, keepBrowsing: true }));
+      button.dataset.loadDeck = deck.letter;
+      button.setAttribute("aria-label", `Load ${track.title} on Deck ${deck.letter}`);
+      targets.append(button);
+    }
+    row.append(targets, action("", () => load(readTrack, deck => deck.ui.play.click()), "primary-action play-result"));
     results.append(row);
   }
 
   function search(term, page = 1) {
+    if (page === 1) {
+      results.replaceChildren();
+      moreOnline.hidden = true;
+    }
     return run(`Searching ${catalog.selectedOptions[0].textContent}…`, async current => {
       const response = await sourceResult(window.musicSources.search(term, page, catalog.value));
       if (!current()) return;
       if (page === 1) {
-        results.replaceChildren();
         results.scrollTop = 0;
       }
       searchPage = page;
       searchTerm = term;
       const oldHeight = results.scrollHeight;
       response.tracks.forEach(showOnlineTrack);
+      refreshDeckTargets();
       moreOnline.hidden = !response.more;
       if (page > 1) results.scrollTop = oldHeight;
       setMessage(results.children.length ? "" : "No tracks found. Try a shorter title, another artist or a genre.");
@@ -204,6 +236,7 @@ function createMusicPicker(decks) {
     window.musicSources.cancel();
   });
   query.addEventListener("input", updateSearchAction);
+  destination.addEventListener("change", refreshDeckTargets);
   catalog.addEventListener("change", () => {
     results.replaceChildren();
     moreOnline.hidden = true;
