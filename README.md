@@ -37,7 +37,7 @@ For a club set, check the rights for each recording and keep any required credit
 
 ## Play an automatic set
 
-1. Load songs onto at least two decks. Auto DJ plays them once in deck order and skips empty decks. For example, load the opener on A and the closer on C for a two-song set.
+1. Load songs onto any two or three decks. Auto DJ skips empty decks and waits for replacements to finish loading. Playback starts only when you click **Auto DJ**.
 2. Choose **Phrase mashup** (the default) for a 24-bar arrangement. Try a groove on A, a percussion break on B and a hook on C. At bar 9 the second deck takes the bass. In **Party**, each deck joins two bars after the previous one and the opening groove returns at bar 17. At 120 BPM the set lasts 48 seconds.
    Choose **Chill** for softer layers, three-bar entries and a return at bar 21. **Club** brings in a new deck every bar, then repeats a one-bar hook at bar 17. **Festival** uses the same quick entries, sharper bass changes and an early return at bar 13.
    **Phrase mashup** preserves the original pitch when matching tempos. Auto DJ prepares the selected loops in a background worker before playback. Click **Cancel** during preparation to return to the manual controls. Manual tempo changes, **Mashup · layers** and sequential modes still change pitch with playback speed.
@@ -47,6 +47,8 @@ For a club set, check the rights for each recording and keep any required credit
    For sequential transitions, choose **Quick set · 30s**, **1 min per deck**, or **Full tracks**. The duration includes the transition.
 3. Click **Auto DJ** to start and watch the countdown to the next deck. Auto DJ estimates the pulse of tracks with a steady beat and uses a timed fade when the estimate is uncertain. You can enter a BPM under **EQ & tempo** and use **Set beat** to refine the timing. Auto DJ adjusts tempo by up to 8% for compatible tracks.
 
-Click **Stop Auto DJ** to stop playback and return to manual mixing. You can adjust master volume during the set.
+During a mashup, **Mix BPM** and the beat lights follow the shared tempo even with Deck A empty. If you set a cue, leave at least 0.1 seconds of audio after it. Phrase mashup reuses prepared loops when you replay the same selection at the same tempo.
+
+You can adjust master volume during the set. Click **Stop Auto DJ** to return to manual mixing early. Controls also unlock when the last deck finishes, even with the window minimized.
 
 Visual references and component licenses are listed in the [third-party notices](THIRD-PARTY-NOTICES.md).

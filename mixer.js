@@ -19,6 +19,7 @@
   const stageElement = document.querySelector(".stage");
   const stageStatusLabel = document.querySelector("#stage-status-label");
   const stageBpm = document.querySelector("#stage-bpm");
+  const bpmLabel = document.querySelector("#bpm-label");
   const beatLights = [...document.querySelectorAll("#beat-lights i")];
   const stage = new MixStage(document.querySelector("#stage-canvas"), document.querySelector("#room-glow"));
   const eqBands = ["low", "mid", "high"];
@@ -69,6 +70,7 @@
       this.rate = 1;
       this.loop = false;
       this.loadVersion = 0;
+      this.loading = false;
       this.previewPosition = null;
 
       this.root = deckTemplate.content.firstElementChild.cloneNode(true);
@@ -194,6 +196,8 @@
       const version = ++this.loadVersion;
       const valid = () => version === this.loadVersion && current();
       this.ui.loadLabel.textContent = "Loading…";
+      this.loading = true;
+      updateMixButton();
       try {
         const { bytes, ...metadata } = await read();
         if (!valid()) return false;
@@ -217,7 +221,11 @@
         if (!valid()) return false;
         throw error;
       } finally {
-        if (version === this.loadVersion) this.ui.loadLabel.textContent = "Load track";
+        if (version === this.loadVersion) {
+          this.loading = false;
+          this.ui.loadLabel.textContent = "Load track";
+          updateMixButton();
+        }
       }
     }
 
@@ -239,7 +247,20 @@
         this.worker = new Worker("analysis-worker.js");
         this.worker.onmessage = event => finish(event.data);
         this.worker.onerror = () => finish(null);
-        const samples = buffer.getChannelData(0).slice();
+        // Prefer the stronger channel when a stereo recording is panned hard.
+        let strongest = 0;
+        let channel = 0;
+        const stride = Math.max(1, Math.floor(buffer.length / 16384));
+        for (let i = 0; i < Math.min(2, buffer.numberOfChannels); i++) {
+          const data = buffer.getChannelData(i);
+          let power = 0;
+          for (let frame = 0; frame < data.length; frame += stride) power += data[frame] ** 2;
+          if (power > strongest) {
+            channel = i;
+            strongest = power;
+          }
+        }
+        const samples = buffer.getChannelData(channel).slice();
         this.worker.postMessage({ samples, sampleRate: buffer.sampleRate }, [samples.buffer]);
       } catch {
         finish(null);
@@ -259,6 +280,7 @@
       this.worker?.terminate();
       this.worker = null;
       this.loadVersion++;
+      this.loading = false;
       this.pause(audio?.context.currentTime);
       this.track = track;
       this.disc.reset();
@@ -385,6 +407,10 @@
         this.voice = null;
         this.renderPosition();
         this.renderTransport();
+        if (autoSet && autoSet.every(item => !item.deck.voice)) {
+          finishSet(true);
+          return;
+        }
         updateMixButton();
       };
 
@@ -644,7 +670,10 @@
   function updateBeatLights() {
     const reference = decks[0];
     let beat = -1;
-    if (reference.voice && reference.bpm) {
+    if (autoSet?.mashup) {
+      const elapsed = audio.context.currentTime - autoSet.origin;
+      if (elapsed >= 0) beat = Math.floor(elapsed * autoSet.tempo / 60) % beatLights.length;
+    } else if (reference.voice && reference.bpm) {
       const position = reference.positionAt(audio.context.currentTime) - reference.beatOrigin;
       if (position >= 0) beat = Math.floor(position * reference.bpm / 60) % beatLights.length;
     }
@@ -655,7 +684,10 @@
 
   function updateStageBpm() {
     const reference = decks[0];
-    stageBpm.textContent = reference.bpm ? (reference.bpm * reference.rate).toFixed(1) : "—";
+    const mixing = autoSet?.mashup;
+    bpmLabel.textContent = mixing ? "Mix BPM" : "Deck A BPM";
+    const tempo = mixing ? autoSet.tempo : reference.bpm * reference.rate;
+    stageBpm.textContent = tempo ? tempo.toFixed(1) : "—";
   }
 
   function renderOutput() {
@@ -683,7 +715,6 @@
         updateMixButton();
         if (active) status.textContent = "Auto DJ · " + active;
       }
-      if (autoSet.every(item => !item.deck.voice)) finishSet(true);
       if (autoSet) {
         const next = autoSet.find(item => item.start > audio.context.currentTime);
         const remaining = next && Math.ceil(next.start - audio.context.currentTime);
@@ -726,7 +757,8 @@
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
     const analyzing = setLength.value === "smart" && decks.some(deck => deck.worker);
-    autoButton.disabled = !startingSet && !autoSet && (analyzing || decks.filter(deck => deck.track).length < 2);
+    autoButton.disabled = !startingSet && !autoSet &&
+      (analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < 2);
     playMix.disabled = Boolean(autoSet || startingSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
@@ -776,6 +808,7 @@
       deck.renderTransport();
     }
     updateCrossfade();
+    updateStageBpm();
     lockMixControls(false);
     autoButton.textContent = "Auto DJ";
     autoButton.setAttribute("aria-pressed", "false");
@@ -799,19 +832,23 @@
   }
 
   async function preparePhrases(plan, loaded, signal) {
-    const worker = new Worker("stretch-worker.js");
+    let worker;
     try {
       for (const [index, part] of plan.parts.entries()) {
         if (part.rate === 1) continue;
-        const buffer = loaded[index].track.buffer;
+        const track = loaded[index].track;
+        const buffer = track.buffer;
         const { sampleRate, numberOfChannels } = buffer;
         const prepared = new Map();
         for (const phrase of part.phrases) {
           signal.throwIfAborted();
           const start = Math.min(buffer.length - 1, Math.round(phrase.offset * sampleRate));
           const length = Math.max(1, Math.round(phrase.length * sampleRate));
-          const key = `${start}/${length}`;
+          const key = `${start}/${length}/${part.rate}`;
+          const cached = track.prepared?.get(key);
+          if (cached) prepared.set(key, cached);
           if (!prepared.has(key)) {
+            worker ??= new Worker("stretch-worker.js");
             const channels = Array.from({ length: numberOfChannels }, (_, channel) =>
               buffer.getChannelData(channel).slice(start, start + length));
             const output = await new Promise((resolve, reject) => {
@@ -831,9 +868,11 @@
           }
           phrase.rendered = prepared.get(key);
         }
+        // Reuse the most recent set only. Replacing a track releases its loops.
+        track.prepared = prepared;
       }
     } finally {
-      worker.terminate();
+      worker?.terminate();
     }
   }
 
@@ -842,6 +881,7 @@
     set.tempo = plan.tempo;
     set.origin = when;
     set.plan = plan;
+    updateStageBpm();
     const now = audio.context.currentTime;
     for (const [index, deck] of loaded.entries()) {
       const { start, rate, phrases, changes } = plan.parts[index];
@@ -889,6 +929,11 @@
     if (loaded.length < 2) return;
     let plan;
     if (setLength.value === "mashup" || setLength.value === "smart") {
+      const late = loaded.find(deck => deck.hasCue && deck.duration - deck.cue < 0.1);
+      if (late) {
+        status.textContent = `Deck ${late.letter} has less than 0.1 s left after its cue. Set the beat earlier or choose another track.`;
+        return;
+      }
       plan = planLoadedDecks(loaded);
       if (!plan) {
         const tempos = loaded.filter(deck => deck.bpm).map(deck => `${deck.letter} ${Math.round(deck.bpm)}`);
