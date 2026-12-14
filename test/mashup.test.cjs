@@ -48,12 +48,14 @@ test("key detection distinguishes major and minor chords and skips silence", () 
   }
 });
 
-test("the planner ducks clashing layers and accounts for speed changing pitch", () => {
+test("the planner compares original keys while matching tempo", () => {
   const c = { root: 0, minor: false };
   const aMinor = { root: 9, minor: true };
-  assert.equal(keysClash(c, 1, aMinor, 1), false);
-  assert.equal(keysClash(c, 1, aMinor, 2 ** (1 / 12)), true);
-  assert.equal(keysClash(c, 1, null, 1), false);
+  assert.equal(keysClash(c, aMinor), false);
+  assert.equal(keysClash(c, null), false);
+  const matched = planMashup([{ ...tracks[0], key: c }, { ...tracks[2], key: aMinor }], true);
+  assert.notEqual(matched.parts[1].rate, 1);
+  assert.equal(matched.parts[1].changes[0].clash, false);
   const pair = [c, { root: 6, minor: false }].map(key => ({ ...tracks[0], key }));
   const plan = planMashup(pair, true);
   assert.equal(plan.parts[1].changes[0].clash, true);

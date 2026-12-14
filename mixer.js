@@ -9,7 +9,7 @@
   const setLength = document.querySelector("#set-length");
   const energy = document.querySelector("#mix-energy");
   let autoSet = null;
-  let startingSet = false;
+  let startingSet = null;
   const playMixLabel = document.querySelector("#play-mix-label");
   const crossfade = document.querySelector("#crossfade");
   const masterVolume = document.querySelector("#master-volume");
@@ -254,6 +254,7 @@
     }
 
     load(track) {
+      startingSet?.abort();
       if (autoSet) finishSet(false);
       this.worker?.terminate();
       this.worker = null;
@@ -363,14 +364,14 @@
     startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
       const context = audio.context;
       const source = context.createBufferSource();
-      source.buffer = this.track.buffer;
+      source.buffer = phrase?.rendered ?? this.track.buffer;
       source.loop = this.loop;
       if (phrase) {
         source.loop = true;
-        source.loopStart = phrase.offset;
-        source.loopEnd = phrase.offset + phrase.length;
+        source.loopStart = phrase.rendered ? 0 : phrase.offset;
+        source.loopEnd = phrase.rendered ? phrase.rendered.duration : phrase.offset + phrase.length;
       }
-      source.playbackRate.value = this.rate;
+      source.playbackRate.value = phrase?.rendered ? 1 : this.rate;
       const envelope = context.createGain();
       envelope.gain.setValueAtTime(0, when);
       envelope.gain.linearRampToValueAtTime(1, when + 0.006);
@@ -390,7 +391,7 @@
       const lastSample = this.duration - 1 / source.buffer.sampleRate;
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
-      source.start(when, this.position);
+      source.start(when, phrase?.rendered ? 0 : this.position);
       if (phrase) {
         envelope.gain.setValueAtTime(1, stopTime - 0.006);
         envelope.gain.linearRampToValueAtTime(0, stopTime);
@@ -633,7 +634,7 @@
     try {
       const { context } = getAudio();
       if (context.state !== "running") await context.resume();
-      action(context.currentTime + scheduleAhead);
+      await action(context.currentTime + scheduleAhead);
       updateMixButton();
     } catch {
       status.textContent = "Audio playback couldn’t start. Try Play again.";
@@ -725,8 +726,8 @@
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
     const analyzing = setLength.value === "smart" && decks.some(deck => deck.worker);
-    autoButton.disabled = startingSet || (!autoSet && (analyzing || decks.filter(deck => deck.track).length < 2));
-    playMix.disabled = Boolean(autoSet) || !decks.some(deck => deck.track);
+    autoButton.disabled = !startingSet && !autoSet && (analyzing || decks.filter(deck => deck.track).length < 2);
+    playMix.disabled = Boolean(autoSet || startingSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
     stageElement.dataset.live = live;
@@ -750,6 +751,14 @@
     if (audio) audio.master.gain.setTargetAtTime(level / 100, audio.context.currentTime, 0.008);
   }
 
+  function lockMixControls(locked) {
+    crossfade.disabled = locked;
+    setLength.disabled = locked;
+    energy.disabled = locked;
+    deckRack.inert = locked;
+    document.querySelector("#session-tracks").inert = locked;
+  }
+
   function finishSet(completed) {
     const set = autoSet;
     autoSet = null;
@@ -767,11 +776,7 @@
       deck.renderTransport();
     }
     updateCrossfade();
-    crossfade.disabled = false;
-    setLength.disabled = false;
-    energy.disabled = false;
-    deckRack.inert = false;
-    document.querySelector("#session-tracks").inert = false;
+    lockMixControls(false);
     autoButton.textContent = "Auto DJ";
     autoButton.setAttribute("aria-pressed", "false");
     autoButton.title = "Start the selected Auto DJ mode";
@@ -779,9 +784,9 @@
     updateMixButton();
   }
 
-  function scheduleMashup(set, loaded, when) {
+  function planLoadedDecks(loaded) {
     const smart = setLength.value === "smart";
-    const plan = planMashup(loaded.map(deck => ({
+    return planMashup(loaded.map(deck => ({
       bpm: deck.bpm,
       rate: deck.rate,
       duration: deck.duration,
@@ -791,12 +796,48 @@
       key: deck.musicalKey,
       offset: deck.beatOrigin
     })), smart, energy.value);
-    if (!plan) {
-      autoSet = null;
-      const tempos = loaded.filter(deck => deck.bpm).map(deck => `${deck.letter} ${Math.round(deck.bpm)}`);
-      status.textContent = `BPM too far apart (${tempos.join(", ")}). Check EQ & tempo or choose Quick set.`;
-      return;
+  }
+
+  async function preparePhrases(plan, loaded, signal) {
+    const worker = new Worker("stretch-worker.js");
+    try {
+      for (const [index, part] of plan.parts.entries()) {
+        if (part.rate === 1) continue;
+        const buffer = loaded[index].track.buffer;
+        const { sampleRate, numberOfChannels } = buffer;
+        const prepared = new Map();
+        for (const phrase of part.phrases) {
+          signal.throwIfAborted();
+          const start = Math.min(buffer.length - 1, Math.round(phrase.offset * sampleRate));
+          const length = Math.max(1, Math.round(phrase.length * sampleRate));
+          const key = `${start}/${length}`;
+          if (!prepared.has(key)) {
+            const channels = Array.from({ length: numberOfChannels }, (_, channel) =>
+              buffer.getChannelData(channel).slice(start, start + length));
+            const output = await new Promise((resolve, reject) => {
+              const cancel = () => reject(signal.reason);
+              signal.addEventListener("abort", cancel, { once: true });
+              worker.onmessage = event => {
+                signal.removeEventListener("abort", cancel);
+                resolve(event.data);
+              };
+              worker.onerror = () => reject(new Error("Pitch processing failed"));
+              worker.postMessage({ channels, sampleRate, rate: part.rate }, channels.map(channel => channel.buffer));
+            });
+            signal.throwIfAborted();
+            const rendered = audio.context.createBuffer(numberOfChannels, output[0].length, sampleRate);
+            output.forEach((samples, channel) => rendered.copyToChannel(samples, channel));
+            prepared.set(key, rendered);
+          }
+          phrase.rendered = prepared.get(key);
+        }
+      }
+    } finally {
+      worker.terminate();
     }
+  }
+
+  function scheduleMashup(set, loaded, when, plan) {
     set.mashup = true;
     set.tempo = plan.tempo;
     set.origin = when;
@@ -841,16 +882,37 @@
     }
   }
 
-  function startSet(when) {
+  async function startSet(when) {
+    const { signal } = startingSet;
+    if (signal.aborted) return;
     const loaded = decks.filter(deck => deck.track);
     if (loaded.length < 2) return;
+    let plan;
+    if (setLength.value === "mashup" || setLength.value === "smart") {
+      plan = planLoadedDecks(loaded);
+      if (!plan) {
+        const tempos = loaded.filter(deck => deck.bpm).map(deck => `${deck.letter} ${Math.round(deck.bpm)}`);
+        status.textContent = `BPM too far apart (${tempos.join(", ")}). Check EQ & tempo or choose Quick set.`;
+        return;
+      }
+      if (setLength.value === "smart" && plan.parts.some(part => part.rate !== 1)) {
+        status.textContent = "Matching tempos while preserving pitch…";
+        try {
+          await preparePhrases(plan, loaded, signal);
+        } catch {
+          if (!signal.aborted) status.textContent = "Couldn’t preserve pitch. Retry or choose Mashup · layers.";
+          return;
+        }
+        if (signal.aborted) return;
+        when = audio.context.currentTime + scheduleAhead;
+      }
+    }
     const now = audio.context.currentTime;
     const set = [];
     autoSet = set;
     try {
-      if (setLength.value === "mashup" || setLength.value === "smart") {
-        scheduleMashup(set, loaded, when);
-        if (!autoSet) return;
+      if (plan) {
+        scheduleMashup(set, loaded, when, plan);
       } else for (const deck of loaded) {
         deck.pause(now);
         const previous = set.at(-1);
@@ -886,11 +948,6 @@
         deck.startVoice(item.start, offset, Math.min(deck.duration, offset + length * deck.rate));
         deck.voice.source.loop = false;
       }
-      crossfade.disabled = true;
-      setLength.disabled = true;
-      energy.disabled = true;
-      deckRack.inert = true;
-      document.querySelector("#session-tracks").inert = true;
       autoButton.textContent = "Stop Auto DJ";
       autoButton.title = "Stop the set and return to manual mixing";
       autoButton.setAttribute("aria-pressed", "true");
@@ -907,11 +964,26 @@
   });
   autoButton.addEventListener("click", async () => {
     if (autoSet) return finishSet(false);
-    if (startingSet) return;
-    startingSet = true;
-    autoButton.disabled = true;
+    if (startingSet) {
+      startingSet.abort();
+      status.textContent = "Auto DJ cancelled.";
+      return;
+    }
+    startingSet = new AbortController();
+    autoButton.textContent = "Cancel";
+    autoButton.title = "Cancel Auto DJ preparation";
+    lockMixControls(true);
+    updateMixButton();
     try { await withAudio(startSet); }
-    finally { startingSet = false; updateMixButton(); }
+    finally {
+      startingSet = null;
+      if (!autoSet) {
+        lockMixControls(false);
+        autoButton.textContent = "Auto DJ";
+        autoButton.title = "Start the selected Auto DJ mode";
+      }
+      updateMixButton();
+    }
   });
 
   crossfade.addEventListener("input", updateCrossfade);

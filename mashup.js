@@ -63,7 +63,7 @@ function planMashup(tracks, smart, energy = "party") {
       }
       const levels = [[0.84, 0.36, 0.56], [0.28, 0.84, 0.46], [0.86, 0.32, 0.6]];
       let gain = smart ? levels[section][index] : (primary ? 0.84 : 0.42);
-      const clash = smart && !primary && keysClash(track.key, rate, tracks[lead].key, rates[lead]);
+      const clash = smart && !primary && keysClash(track.key, tracks[lead].key);
       if (smart && !primary) gain *= arrangement.layers;
       if (clash) gain *= 0.6;
       return { time, gain, bass: primary ? 0 : -14, clash };
@@ -79,14 +79,12 @@ function keyName(key) {
   return noteNames[key.root] + (key.minor ? "m" : "");
 }
 
-function keysClash(a, rateA, b, rateB) {
+function keysClash(a, b) {
   if (!a || !b) return false;
-  // Compare relative majors, including the pitch shift from playback speed.
-  const interval = a.root + (a.minor ? 3 : 0) - b.root - (b.minor ? 3 : 0)
-    + 12 * Math.log2(rateA / rateB);
-  const nearest = Math.round(interval);
-  const distance = ((nearest % 12) + 12) % 12;
-  return Math.abs(nearest - interval) > 0.35 || ![0, 5, 7].includes(distance);
+  // Phrase mashup preserves pitch, so compare the original relative majors.
+  const interval = a.root + (a.minor ? 3 : 0) - b.root - (b.minor ? 3 : 0);
+  const distance = ((interval % 12) + 12) % 12;
+  return ![0, 5, 7].includes(distance);
 }
 
 // Measure note energy at semitone intervals on short, evenly spaced excerpts.
