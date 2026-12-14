@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { planMashup, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash } = require("../mashup.js");
+const { planMashup, planVocals, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash } = require("../mashup.js");
 
 function clicks(bpm, offset, drift = 0) {
   const sampleRate = 44100;
@@ -31,6 +31,33 @@ test("silence and a rapidly drifting pulse do not return a steady grid", () => {
 });
 
 const tracks = [120, 124, 128].map(bpm => ({ bpm, rate: 1, duration: 60, offset: 0, sampleRate: 44100 }));
+
+test("AI vocal mix keeps one full lead and echoes the outgoing half-beat", () => {
+  for (const energy of ["chill", "party", "club", "festival"]) {
+    for (const count of [2, 3]) {
+      const plan = planVocals(planMashup(tracks.slice(0, count), true, energy));
+      assert.deepEqual(plan.echoes.map(e => e.deck), [0, 1]);
+      assert.ok(plan.echoes.every(e => e.delay === 30 / plan.tempo));
+      for (const [section, start] of plan.boundaries.entries()) {
+        const active = plan.parts.map(p => p.phrases.findLast(item => item.start <= start));
+        assert.equal(active.filter(p => p && !p.backing).length, 1);
+        assert.equal(active[plan.leads[section]].backing, false);
+      }
+      if (count === 3) assert.ok(plan.parts[2].phrases.every(p => p.backing));
+    }
+  }
+  assert.equal(planMashup(tracks, true).echoes, undefined);
+});
+
+test("manual loops keep their phase when AI vocals switch roles", () => {
+  const plan = planMashup(tracks.map(t => ({ ...t, hasCue: true, offset: 3 })), true);
+  const original = plan.parts[1].phrases;
+  planVocals(plan);
+  const { phrases, rate } = plan.parts[1];
+  for (const t of [16, 17, 31.9, 32, 33]) {
+    assert.ok(Math.abs(phrasePosition(phrases, t, rate) - phrasePosition(original, t, rate)) < 1e-6);
+  }
+});
 
 test("phrase EQ follows the lead and leaves classic layers unchanged", () => {
   const mids = smart => planMashup(tracks, smart).parts.map(part => part.changes.map(change => change.mid));

@@ -2,7 +2,7 @@
 
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, utilityProcess } = require("electron");
 const { ImportError, searchMusic, downloadAudio } = require("./music-sources.cjs");
 const { readPlaylist, readEntry } = require("./playlists.cjs");
 
@@ -13,6 +13,34 @@ function connectMusicSources(window) {
   let pending;
   let playlist = new Map();
   const isMixer = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
+
+  let cancelStems;
+  ipcMain.handle("stems:backing", (event, channels, sampleRate) => {
+    if (!isMixer(event) || cancelStems || !Number.isInteger(sampleRate) ||
+        sampleRate < 8000 || sampleRate > 192000 || !Array.isArray(channels) ||
+        channels.length < 1 || channels.length > 2 ||
+        !channels.every(c => c instanceof Float32Array && c.length === channels[0].length &&
+          c.length > 0 && c.length <= sampleRate * 40)) return null;
+    return new Promise(resolve => {
+      const child = utilityProcess.fork(path.join(__dirname, "stem-process.cjs"));
+      const finish = (result = null) => {
+        if (cancelStems !== finish) return;
+        cancelStems = null;
+        clearTimeout(timer);
+        child.kill();
+        resolve(result);
+      };
+      const timer = setTimeout(finish, 180000);
+      cancelStems = finish;
+      child.once("message", finish);
+      child.once("exit", () => finish());
+      child.once("error", () => finish());
+      const weights = path.join(app.isPackaged ? process.resourcesPath : __dirname, "models");
+      child.postMessage({ channels, sampleRate, weights });
+    });
+  });
+  ipcMain.on("stems:cancel", event => { if (isMixer(event)) cancelStems?.(); });
+  window.once("closed", () => cancelStems?.());
 
   function handle(channel, fallback, action) {
     ipcMain.handle(channel, async (event, ...args) => {

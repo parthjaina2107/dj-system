@@ -1,16 +1,20 @@
 {
   "name": "dj-system",
-  "version": "0.5.0",
+  "version": "0.6.0-alpha.1",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
   "scripts": {
+    "prebuild": "node prepare-model.cjs",
+    "model": "node prepare-model.cjs",
     "start": "electron .",
     "test": "node --test",
     "build": "electron-builder --win portable --x64"
   },
   "dependencies": {
+    "@audio/neural-separate": "0.7.1",
     "ipaddr.js": "2.5.0",
+    "onnxruntime-node": "1.30.0",
     "saxes": "6.0.0"
   },
   "devDependencies": {
@@ -21,7 +25,17 @@
     "appId": "studio.djsystem.desktop",
     "productName": "DJ System",
     "artifactName": "DJ System.exe",
+    "extraResources": [
+      "models/scnet/scnet.int8.onnx",
+      { "from": "node_modules/@audio/neural-separate/NOTICE", "to": "neural-separate-NOTICE.txt" }
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/**"
+    ],
     "files": [
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "stem-process.cjs",
       "main.cjs",
       "preload.cjs",
       "music-sources.cjs",

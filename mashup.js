@@ -139,9 +139,30 @@ function estimateKey(samples, sampleRate) {
   return { root: best.root, minor: best.minor };
 }
 
+// A manual cue can keep the same loop across a lead change. Switch mixes
+// at the current point in that loop instead of restarting its downbeat.
+function planVocals(plan) {
+  plan.echoes = plan.boundaries.slice(1).map((time, i) => ({
+    deck: plan.leads[i], time, delay: plan.bar / 8
+  }));
+  for (const [index, part] of plan.parts.entries()) {
+    const starts = new Set(part.phrases.map(p => p.start));
+    plan.boundaries.forEach((time, section) => {
+      if (section && (plan.leads[section] === index || plan.leads[section - 1] === index)) starts.add(time);
+    });
+    part.phrases = [...starts].sort((a, b) => a - b).map(start => {
+      const phrase = part.phrases.findLast(p => p.start <= start);
+      const section = plan.boundaries.findLastIndex(time => time <= start);
+      const phase = (start - phrase.start) * part.rate % phrase.length;
+      return { ...phrase, start, phase, backing: plan.leads[section] !== index };
+    });
+  }
+  return plan;
+}
+
 function phrasePosition(phrases, elapsed, rate) {
   const phrase = phrases.findLast(item => item.start <= elapsed) || phrases[0];
-  return phrase.offset + Math.max(0, elapsed - phrase.start) * rate % phrase.length;
+  return phrase.offset + ((phrase.phase ?? 0) + Math.max(0, elapsed - phrase.start) * rate) % phrase.length;
 }
 
 // Measure positive energy changes on a 10 ms grid and look for a stable pulse.
@@ -316,4 +337,4 @@ function pickPhrases(analysis, bpm, duration) {
   return picks;
 }
 
-if (typeof module !== "undefined") module.exports = { planMashup, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };
+if (typeof module !== "undefined") module.exports = { planMashup, planVocals, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };

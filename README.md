@@ -10,10 +10,19 @@ With Node.js 24 and npm installed, run these commands from the repository in Pow
 
 ```powershell
 npm ci
+npm run model
 npm start
 ```
 
-Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`.
+Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`. The build also runs the model setup automatically. Setup downloads a pinned 13 MB SCNet file and checks its SHA-256. A verified local copy is reused. The portable app includes the model.
+
+## AI vocal mix (0.6 preview)
+
+1. Load two or three mono or stereo tracks with compatible tempos. Choose **AI vocal mix** in the Auto DJ mode menu. Choose an energy preset, or leave it on **Party**.
+2. Click **Auto DJ**. The model runs locally on the CPU in a separate process. Only the selected backing loops are processed. No audio goes to a separation service. Allow a minute or more on the first run. **Cancel** stops preparation. For a faster start, use **Phrase mashup**.
+3. Listen for the first loaded deck to lead, the second to take over, and the first to return. The third deck supplies a repeating backing hook. At each change a filtered half-beat echo carries the outgoing lead into the next section. **Stop Auto DJ** cuts the effect and restores manual mixing.
+
+SCNet estimates the vocal in each backing loop. The mixer subtracts 90% of that estimate before tempo matching. The lead uses the full mix. Processing can leave some vocals behind or soften instruments. This preview does not include individual stem faders or export. Replaying the same arrangement reuses prepared audio in memory. The original files stay untouched.
 
 ## Add music
 

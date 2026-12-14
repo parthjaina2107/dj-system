@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("musicSources", {
+  backing: (channels, sampleRate) => ipcRenderer.invoke("stems:backing", channels, sampleRate),
+  cancelStems: () => ipcRenderer.send("stems:cancel"),
   search: (query, page, catalog) => ipcRenderer.invoke("music:search", query, page, catalog),
   download: url => ipcRenderer.invoke("music:download", url),
   playlist: file => ipcRenderer.invoke("music:playlist", webUtils.getPathForFile(file)),

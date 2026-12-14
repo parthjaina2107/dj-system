@@ -6,6 +6,12 @@ The **background animation** switch adapts Halaska Studio's Segmented Control, l
 
 Aurora and Orbit draw visual inspiration from OriginKit's flowing folds and glowing particles. [Silkcurrent](https://www.originkit.dev/components/silkcurrent) · [Tornado](https://www.originkit.dev/components/tornado)
 
+## Local vocal separation
+
+The Windows app includes [SCNet](https://github.com/starrytong/SCNet) in the [audiojs ONNX conversion](https://huggingface.co/audiojs/scnet), Copyright (c) 2024 starrytong, and [ONNX Runtime](https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation. Both use the MIT license below.
+
+[AudioJS](https://github.com/audiojs) neural separation, runtime and resampling libraries are included under the MIT license, Copyright 2026 Dmitry Iv. and audiojs contributors. See the bundled neural-separate-NOTICE.txt for upstream credits.
+
 ## MIT License
 
 Copyright (c) Magic UI
