@@ -16,13 +16,23 @@ npm start
 
 Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`. The build also runs the model setup automatically. Setup downloads a pinned 13 MB SCNet file and checks its SHA-256. A verified local copy is reused. The portable app includes the model.
 
+## Manual stems (0.6 preview)
+
+1. Load a mono or stereo recording on any deck. Expand **Stems** below the channel level and choose **Separate track**. Preparation does not start playback. You can continue manual mixing or cancel while it runs.
+2. When the badge reads **Ready**, play the deck and adjust **Vocals**, **Drums**, **Bass** and **Other** independently. **Other** includes the remaining instruments and separation residual. Use **M** to mute or **S** to solo. You can solo several parts together. Mute takes priority.
+3. **Reset** restores all four levels to 100% and clears mute and solo. **Remove stems** returns the deck to the original recording and frees the prepared parts. Replacing the recording also clears them.
+
+The app processes one deck at a time in overlapping 11-second windows. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). Prepared stems last for the current session. The original files stay untouched. Some sounds may bleed into adjacent parts.
+
+Manual stem settings are independent of Auto DJ. Wait for separation to finish or cancel it before starting a set. **AI vocal mix** can reuse a prepared vocal stem even when its manual fader is muted. Ending the set restores manual control.
+
 ## AI vocal mix (0.6 preview)
 
 1. Load two or three mono or stereo tracks with compatible tempos. Choose **AI vocal mix** in the Auto DJ mode menu. Choose an energy preset, or leave it on **Party**.
-2. Click **Auto DJ**. The model runs locally on the CPU in a separate process. Only the selected backing loops are processed. No audio goes to a separation service. Allow a minute or more on the first run. **Cancel** stops preparation. For a faster start, use **Phrase mashup**.
+2. Click **Auto DJ**. The model runs locally on the CPU in a separate process. For tracks without prepared stems, only selected backing loops are processed. No audio goes to a separation service. Allow a minute or more on the first run. **Cancel** stops preparation. For a faster start, use **Phrase mashup**.
 3. Listen for the first loaded deck to lead, the second to take over, and the first to return. The third deck supplies a repeating backing hook. At each change a filtered half-beat echo carries the outgoing lead into the next section. **Stop Auto DJ** cuts the effect and restores manual mixing.
 
-SCNet estimates the vocal in each backing loop. The mixer subtracts 90% of that estimate before tempo matching. The lead uses the full mix. Processing can leave some vocals behind or soften instruments. This preview does not include individual stem faders or export. Replaying the same arrangement reuses prepared audio in memory. The original files stay untouched.
+SCNet estimates the vocal in each backing loop. The mixer subtracts 90% of that estimate before tempo matching. The lead uses the full mix. Processing can leave some vocals behind or soften instruments. Replaying the same arrangement reuses prepared audio in memory. Stem export is unavailable in this preview.
 
 ## Add music
 

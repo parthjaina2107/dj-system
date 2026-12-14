@@ -14,33 +14,47 @@ function connectMusicSources(window) {
   let playlist = new Map();
   const isMixer = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
 
-  let cancelStems;
-  ipcMain.handle("stems:backing", (event, channels, sampleRate) => {
-    if (!isMixer(event) || cancelStems || !Number.isInteger(sampleRate) ||
+  let processor, requestStems, stemTimer;
+  function stopProcessor() {
+    const child = processor;
+    processor = null;
+    clearTimeout(stemTimer);
+    requestStems?.(null);
+    requestStems = null;
+    child?.kill();
+  }
+  ipcMain.handle("stems:backing", (event, channels, sampleRate, full = false) => {
+    if (!isMixer(event) || requestStems || typeof full !== "boolean" || !Number.isInteger(sampleRate) ||
         sampleRate < 8000 || sampleRate > 192000 || !Array.isArray(channels) ||
         channels.length < 1 || channels.length > 2 ||
         !channels.every(c => c instanceof Float32Array && c.length === channels[0].length &&
-          c.length > 0 && c.length <= sampleRate * 40)) return null;
+          c.length > 0 && c.length <= sampleRate * (full ? 11 : 40))) return null;
     return new Promise(resolve => {
-      const child = utilityProcess.fork(path.join(__dirname, "stem-process.cjs"));
-      const finish = (result = null) => {
-        if (cancelStems !== finish) return;
-        cancelStems = null;
-        clearTimeout(timer);
-        child.kill();
-        resolve(result);
-      };
-      const timer = setTimeout(finish, 180000);
-      cancelStems = finish;
-      child.once("message", finish);
-      child.once("exit", () => finish());
-      child.once("error", () => finish());
+      if (!processor) {
+        const child = utilityProcess.fork(path.join(__dirname, "stem-process.cjs"));
+        processor = child;
+        const failed = () => { if (processor === child) stopProcessor(); };
+        child.once("exit", failed);
+        child.once("error", failed);
+        child.on("message", result => {
+          if (processor !== child) return;
+          if (!result) return stopProcessor();
+          clearTimeout(stemTimer);
+          requestStems?.(result);
+          requestStems = null;
+          // Keep the model warm between chunks, release it after idle time.
+          stemTimer = setTimeout(stopProcessor, 15000);
+        });
+      }
+      clearTimeout(stemTimer);
+      requestStems = resolve;
+      stemTimer = setTimeout(stopProcessor, 180000);
       const weights = path.join(app.isPackaged ? process.resourcesPath : __dirname, "models");
-      child.postMessage({ channels, sampleRate, weights });
+      processor.postMessage({ channels, sampleRate, weights, full });
     });
   });
-  ipcMain.on("stems:cancel", event => { if (isMixer(event)) cancelStems?.(); });
-  window.once("closed", () => cancelStems?.());
+  ipcMain.on("stems:cancel", event => { if (isMixer(event)) stopProcessor(); });
+  window.once("closed", stopProcessor);
 
   function handle(channel, fallback, action) {
     ipcMain.handle(channel, async (event, ...args) => {

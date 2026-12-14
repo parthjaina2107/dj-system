@@ -12,6 +12,7 @@
   <script defer src="music-picker.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mashup.js"></script>
+  <script defer src="stems.js"></script>
   <script defer src="mixer.js"></script>
 </head>
 <body>
@@ -259,6 +260,18 @@
         <span class="slider-label">Level <span data-part="levelValue" aria-hidden="true"></span></span>
         <input data-part="level" type="range" min="0" max="100">
       </label>
+      <details class="adjustments stem-panel" data-part="stemPanel">
+        <summary>Stems <span data-part="stemBadge">AI</span></summary>
+        <div class="stem-body">
+          <div class="stem-controls" data-part="stemControls" hidden></div>
+          <div class="stem-actions">
+            <button type="button" data-part="separate" disabled>Separate track</button>
+            <button type="button" data-part="resetStems" hidden>Reset</button>
+          </div>
+          <progress data-part="stemProgress" aria-label="Track separation" hidden></progress>
+          <small role="status" data-part="stemStatus">Load a track to isolate its parts.</small>
+        </div>
+      </details>
       <details class="adjustments">
       <summary>EQ &amp; tempo</summary>
       <label class="key-choice">Musical key

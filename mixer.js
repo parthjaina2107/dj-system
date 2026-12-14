@@ -11,6 +11,7 @@
   const energy = document.querySelector("#mix-energy");
   let autoSet = null;
   let startingSet = null;
+  let stemJob = null;
   const playMixLabel = document.querySelector("#play-mix-label");
   const crossfade = document.querySelector("#crossfade");
   const masterVolume = document.querySelector("#master-volume");
@@ -94,6 +95,9 @@
       this.ui.sync.hidden = letter === "A";
       deckRack.append(this.root);
       this.disc = createTurntable(this);
+      this.stemControls = createStemControls(this, () => this.updateStems());
+      this.ui.separate.addEventListener("click", () => this.prepareStems());
+      this.ui.resetStems.addEventListener("click", () => this.resetStems());
 
       this.ui.load.addEventListener("click", () => picker.open(this));
       this.ui.emptyAction.addEventListener("click", () => picker.open(this));
@@ -177,6 +181,91 @@
 
     get duration() {
       return this.track?.buffer.duration ?? 0;
+    }
+
+    updateStems(immediate = false) {
+      const soloing = Object.values(this.stemControls).some(control => control.solo);
+      for (const [key, control] of Object.entries(this.stemControls)) {
+        const value = stemGain(control, soloing);
+        const gain = this.voice?.stemGains?.[key].gain;
+        if (!gain) continue;
+        if (immediate) gain.value = value;
+        else gain.setTargetAtTime(value, audio.context.currentTime, 0.008);
+      }
+    }
+
+    resetStems() {
+      for (const control of Object.values(this.stemControls)) {
+        Object.assign(control, { level: 100, muted: false, solo: false });
+        control.render();
+      }
+      this.updateStems();
+    }
+
+    renderStems() {
+      const ready = Boolean(this.track?.stems);
+      const running = stemJob?.deck === this;
+      const ui = this.ui;
+      ui.stemBadge.textContent = running ? "Preparing" : ready ? "Ready" : "AI";
+      ui.separate.disabled = !this.track || Boolean(stemJob && !running && !ready);
+      ui.separate.textContent = running ? "Cancel" : ready ? "Remove stems" : "Separate track";
+      ui.stemControls.hidden = ui.resetStems.hidden = !ready;
+      ui.stemProgress.hidden = !running;
+    }
+
+    async prepareStems() {
+      if (stemJob?.deck === this) return stemJob.controller.abort();
+      const { track, ui } = this;
+      if (!track || startingSet || autoSet) return;
+      if (track.stems) {
+        delete track.stems;
+        this.resetStems();
+        if (this.voice) this.seek(this.positionAt(audio.context.currentTime + scheduleAhead));
+        ui.stemStatus.textContent = "Original audio restored.";
+        this.renderStems();
+        return;
+      }
+      if (stemJob) return;
+      const { buffer } = track;
+      const { sampleRate, length, numberOfChannels } = buffer;
+      if (numberOfChannels > 2 || length * numberOfChannels * 16 > 512 * 1024 ** 2) {
+        ui.stemStatus.textContent = "Choose a shorter mono or stereo track. Stems can use up to 512 MB per deck.";
+        return;
+      }
+      const controller = new AbortController();
+      const { signal } = controller;
+      signal.addEventListener("abort", () => window.musicSources.cancelStems(), { once: true });
+      stemJob = { controller, deck: this };
+      updateMixButton();
+      try {
+        const windows = stemWindows(length, sampleRate);
+        const stems = {};
+        for (const key of Object.keys(stemNames)) {
+          stems[key] = audio.context.createBuffer(numberOfChannels, length, sampleRate);
+        }
+        ui.stemProgress.max = windows.length;
+        for (const [i, chunk] of windows.entries()) {
+          ui.stemProgress.value = i;
+          ui.stemStatus.textContent = `Separating locally · Part ${i + 1} of ${windows.length}`;
+          const channels = Array.from({ length: numberOfChannels }, (_, channel) =>
+            buffer.getChannelData(channel).slice(chunk.start, chunk.end));
+          const result = await window.musicSources.separate(channels, sampleRate);
+          signal.throwIfAborted();
+          if (!result) throw new Error("Stem separation failed");
+          writeStemWindow(buffer, stems, result, chunk);
+        }
+        track.stems = stems;
+        track.prepared = null;
+        if (this.voice) this.seek(this.positionAt(audio.context.currentTime + scheduleAhead));
+        ui.stemStatus.textContent = "M mute · S solo · Other includes remaining instruments";
+      } catch {
+        if (this.track === track) ui.stemStatus.textContent = signal.aborted
+          ? "Cancelled. Original audio is ready."
+          : "Couldn’t separate this track. Retry or use the original audio.";
+      } finally {
+        stemJob = null;
+        updateMixButton();
+      }
     }
 
     get bpm() {
@@ -276,6 +365,7 @@
     }
 
     load(track) {
+      if (stemJob?.deck === this) stemJob.controller.abort();
       startingSet?.abort();
       if (autoSet) finishSet(false);
       this.worker?.terminate();
@@ -284,6 +374,8 @@
       this.loading = false;
       this.pause(audio?.context.currentTime);
       this.track = track;
+      this.resetStems();
+      this.ui.stemStatus.textContent = track ? "Process the full track locally for manual mixing." : "Load a track to isolate its parts.";
       this.disc.reset();
       this.manualBpm = null;
       this.loop = false;
@@ -387,7 +479,8 @@
     startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
       const context = audio.context;
       const source = context.createBufferSource();
-      source.buffer = phrase?.rendered ?? this.track.buffer;
+      const stems = !phrase && !autoSet && this.track.stems;
+      source.buffer = stems ? stems.vocals : phrase?.rendered ?? this.track.buffer;
       source.loop = this.loop;
       if (phrase) {
         source.loop = true;
@@ -398,10 +491,25 @@
       const envelope = context.createGain();
       envelope.gain.setValueAtTime(0, when);
       envelope.gain.linearRampToValueAtTime(1, when + 0.006);
-      source.connect(envelope).connect(this.channel.low);
-      const voice = { source, envelope, start: when };
+      envelope.connect(this.channel.low);
+      const sources = [source];
+      const voice = { source, sources, envelope, start: when };
+      if (stems) {
+        voice.stemGains = {};
+        for (const [key, buffer] of Object.entries(stems)) {
+          const node = key === "vocals" ? source : context.createBufferSource();
+          if (node !== source) {
+            node.buffer = buffer;
+            node.loop = source.loop;
+            node.playbackRate.value = this.rate;
+            sources.push(node);
+          }
+          const gain = voice.stemGains[key] = context.createGain();
+          node.connect(gain).connect(envelope);
+        }
+      } else source.connect(envelope);
       source.onended = () => {
-        source.disconnect();
+        for (const node of sources) node.disconnect();
         envelope.disconnect();
         if (this.voice !== voice) return;
         this.position = voice.phrases ? this.positionAt(stopTime) : endPosition;
@@ -418,28 +526,31 @@
       const lastSample = this.duration - 1 / source.buffer.sampleRate;
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
-      source.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+      this.voice = voice;
+      if (stems) this.updateStems(true);
+      for (const node of sources) {
+        node.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+      }
       if (phrase) {
         envelope.gain.setValueAtTime(1, stopTime - 0.006);
         envelope.gain.linearRampToValueAtTime(0, stopTime);
         source.stop(stopTime);
       } else if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
-      this.voice = voice;
       this.renderTransport();
     }
 
     releaseVoice(when) {
       const voices = this.voice.segments || [this.voice];
       this.voice = null;
-      for (const { source, envelope, start } of voices) {
+      for (const { source, sources = [source], envelope, start } of voices) {
         envelope.gain.cancelScheduledValues(when);
         if (start >= when) {
           envelope.gain.setValueAtTime(0, when);
-          source.stop(when);
+          for (const node of sources) node.stop(when);
           continue;
         }
         envelope.gain.setTargetAtTime(0, when, 0.003);
-        source.stop(when + 0.015);
+        for (const node of sources) node.stop(when + 0.015);
       }
     }
 
@@ -469,7 +580,7 @@
         const now = audio.context.currentTime;
         this.position = this.positionAt(now);
         this.startedAt = Math.max(this.startedAt, now);
-        this.voice.source.loop = !this.loop;
+        for (const node of this.voice.sources) node.loop = !this.loop;
       }
       this.loop = !this.loop;
       this.renderTransport();
@@ -480,7 +591,7 @@
         const now = audio.context.currentTime;
         this.position = this.positionAt(now);
         this.startedAt = Math.max(this.startedAt, now);
-        this.voice.source.playbackRate.setValueAtTime(rate, now);
+        for (const node of this.voice.sources) node.playbackRate.setValueAtTime(rate, now);
       }
       this.rate = rate;
       const percentage = (rate - 1) * 100;
@@ -756,11 +867,12 @@
   }
 
   function updateMixButton() {
+    for (const deck of decks) deck.renderStems();
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
     const analyzing = usesPhrases() && decks.some(deck => deck.worker);
     autoButton.disabled = !startingSet && !autoSet &&
-      (analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < 2);
+      (Boolean(stemJob) || analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < 2);
     playMix.disabled = Boolean(autoSet || startingSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
@@ -848,6 +960,7 @@
         const buffer = track.buffer;
         const { sampleRate, numberOfChannels } = buffer;
         const prepared = new Map();
+        let backingLoop;
         for (const phrase of part.phrases) {
           signal.throwIfAborted();
           if (part.rate === 1 && !phrase.backing) continue;
@@ -860,11 +973,20 @@
           if (!prepared.has(key)) {
             let channels = Array.from({ length: numberOfChannels }, (_, channel) =>
               buffer.getChannelData(channel).slice(start, start + length));
-            if (phrase.backing) {
+            if (phrase.backing && track.stems) {
+              channels.forEach((samples, i) => {
+                const vocals = track.stems.vocals.getChannelData(i);
+                for (let j = 0; j < samples.length; j++) samples[j] -= 0.9 * vocals[start + j];
+              });
+            } else if (phrase.backing && backingLoop?.start === start && backingLoop.length >= length) {
+              channels = backingLoop.channels.map(samples => samples.slice(0, length));
+            } else if (phrase.backing) {
               status.textContent = `AI vocal mix · Deck ${loaded[index].letter} · Separating loop ${current} of ${total} locally…`;
               channels = await window.musicSources.backing(channels, sampleRate);
               signal.throwIfAborted();
               if (!channels) throw new Error("Stem separation failed");
+              // A shortened hook can use the beginning of this same estimate.
+              backingLoop = { start, length, channels: channels.map(samples => samples.slice()) };
             }
             const output = part.rate === 1 ? channels : await new Promise((resolve, reject) => {
               worker ??= new Worker("stretch-worker.js");
