@@ -7,6 +7,7 @@
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
   const setLength = document.querySelector("#set-length");
+  const energy = document.querySelector("#mix-energy");
   let autoSet = null;
   let startingSet = false;
   const playMixLabel = document.querySelector("#play-mix-label");
@@ -60,35 +61,6 @@
     return peaks;
   }
 
-  // Measure positive energy changes on a 10 ms grid and look for a stable pulse.
-  function estimateBeat(buffer) {
-    const hop = Math.round(buffer.sampleRate / 100);
-    const data = buffer.getChannelData(0);
-    const count = Math.min(4500, Math.floor(data.length / hop));
-    if (count < 600) return null;
-    const onsets = new Float32Array(count);
-    let previous = 0, power = 0;
-    for (let i = 0; i < count; i++) {
-      let energy = 0;
-      for (let j = 0; j < hop; j += 4) energy += data[i * hop + j] ** 2;
-      const level = Math.sqrt(energy / hop);
-      onsets[i] = Math.max(0, level - previous);
-      power += onsets[i] ** 2;
-      previous = level;
-    }
-    let best = 0, period = 0;
-    for (let lag = 34; lag <= 85; lag++) {
-      let correlation = 0;
-      for (let i = lag; i < count; i++) correlation += onsets[i] * onsets[i - lag];
-      if (correlation > best) { best = correlation; period = lag; }
-    }
-    if (!power || best < power * 0.30) return null;
-    const phases = new Float32Array(period);
-    for (let i = 0; i < count; i++) phases[i % period] += onsets[i];
-    const phase = phases.indexOf(Math.max(...phases));
-    return { bpm: 60 * buffer.sampleRate / (period * hop), offset: phase * hop / buffer.sampleRate };
-  }
-
   class Deck {
     constructor(letter, initialLevel) {
       this.letter = letter;
@@ -104,6 +76,13 @@
       this.root.setAttribute("aria-label", `Deck ${letter}`);
       this.ui = Object.fromEntries(Array.from(this.root.querySelectorAll("[data-part]"), element => [element.dataset.part, element]));
       this.ui.letter.textContent = letter;
+      this.ui.key.setAttribute("aria-label", `Musical key for Deck ${letter}`);
+      for (const minor of [false, true]) {
+        noteNames.forEach((_, root) => {
+          this.ui.key.add(new Option(keyName({ root, minor }), String(root + (minor ? 12 : 0))));
+        });
+      }
+      this.ui.key.addEventListener("change", refreshPhrases);
       this.ui.load.setAttribute("aria-label", `Load track for Deck ${letter}`);
       this.ui.unload.setAttribute("aria-label", `Unload Deck ${letter}`);
       this.ui.emptyAction.setAttribute("aria-label", `Choose music for Deck ${letter}`);
@@ -157,14 +136,17 @@
       this.ui.sync.addEventListener("click", () => this.syncTo(decks[0]));
       this.ui.beat.addEventListener("click", () => {
         this.cue = this.positionAt(audio?.context.currentTime);
+        this.hasCue = true;
+        refreshPhrases();
         this.alignOnPlay = false;
         this.drawWaveform();
         status.textContent = `Deck ${letter} cue and first beat set to ${formatTime(this.cue)}.`;
       });
       this.ui.bpm.addEventListener("change", () => {
         const value = this.ui.bpm.valueAsNumber;
-        this.bpm = Number.isFinite(value) ? clamp(value, 40, 300) : null;
-        this.ui.bpm.value = this.bpm ?? "";
+        this.manualBpm = Number.isFinite(value) ? clamp(value, 40, 300) : null;
+        this.ui.bpm.value = this.manualBpm ?? "";
+        this.choosePhrases();
         this.alignOnPlay = false;
         this.drawWaveform();
         if (this.letter === "A") updateStageBpm();
@@ -194,6 +176,20 @@
       return this.track?.buffer.duration ?? 0;
     }
 
+    get bpm() {
+      return this.manualBpm ?? this.track?.beat?.bpm;
+    }
+
+    get musicalKey() {
+      if (!this.ui.key.value) return this.track?.analysis?.key;
+      const value = Number(this.ui.key.value);
+      return { root: value % 12, minor: value >= 12 };
+    }
+
+    get beatOrigin() {
+      return this.hasCue ? this.cue : this.track?.beat?.offset || 0;
+    }
+
     async importTrack(read, current = () => true) {
       const version = ++this.loadVersion;
       const valid = () => version === this.loadVersion && current();
@@ -214,7 +210,7 @@
           throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
         }
         if (!valid()) return false;
-        this.load({ ...metadata, buffer, beat: estimateBeat(buffer) });
+        this.load({ ...metadata, buffer });
         status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}.`;
         return true;
       } catch (error) {
@@ -225,16 +221,51 @@
       }
     }
 
+    analyze(track) {
+      const { buffer } = track;
+      const finish = analysis => {
+        if (this.track !== track) return;
+        this.worker?.terminate();
+        this.worker = null;
+        track.analysis = analysis;
+        this.ui.key.options[0].text = analysis?.key ? `Auto · ${keyName(analysis.key)}` : "Auto · Unknown";
+        track.beat = analysis?.beat ?? null;
+        this.choosePhrases();
+        this.drawWaveform();
+        updateStageBpm();
+        updateMixButton();
+      };
+      try {
+        this.worker = new Worker("analysis-worker.js");
+        this.worker.onmessage = event => finish(event.data);
+        this.worker.onerror = () => finish(null);
+        const samples = buffer.getChannelData(0).slice();
+        this.worker.postMessage({ samples, sampleRate: buffer.sampleRate }, [samples.buffer]);
+      } catch {
+        finish(null);
+      }
+    }
+
+    choosePhrases() {
+      const track = this.track;
+      track.picks = pickPhrases(track.analysis, this.bpm, this.duration);
+      this.ui.bpm.placeholder = track.beat ? track.beat.bpm.toFixed(1) : "—";
+      refreshPhrases();
+    }
+
     load(track) {
       if (autoSet) finishSet(false);
+      this.worker?.terminate();
+      this.worker = null;
       this.loadVersion++;
       this.pause(audio?.context.currentTime);
       this.track = track;
       this.disc.reset();
-      this.bpm = null;
+      this.manualBpm = null;
       this.loop = false;
       this.position = 0;
       this.cue = 0;
+      this.hasCue = false;
       this.previewPosition = null;
       this.alignOnPlay = false;
       this.peaks = track ? waveformPeaks(track.buffer) : null;
@@ -249,7 +280,13 @@
       this.ui.title.title = track?.title || "";
       this.ui.subtitle.textContent = track?.subtitle || "Drop a file or select the record";
       this.ui.subtitle.title = track?.subtitle || "";
-      this.ui.bpm.value = this.bpm ?? "";
+      this.ui.bpm.value = "";
+      this.ui.key.value = "";
+      this.ui.key.disabled = !track;
+      this.ui.key.options[0].text = track ? "Analyzing…" : "Auto";
+      this.ui.bpm.placeholder = "—";
+      if (track) this.analyze(track);
+      refreshPhrases();
       this.ui.seek.max = this.duration || 1;
       this.ui.loadLabel.textContent = "Load track";
       this.ui.duration.textContent = formatTime(this.duration);
@@ -300,9 +337,8 @@
     positionAt(when = 0) {
       if (!this.voice) return this.position;
       const position = this.position + Math.max(0, when - this.startedAt) * this.rate;
-      if (this.voice.phrase) {
-        const { offset, length } = this.voice.phrase;
-        return offset + (position - offset) % length;
+      if (this.voice.phrases) {
+        return phrasePosition(this.voice.phrases, when - this.voice.origin, this.rate);
       }
       return this.loop ? position % this.duration : Math.min(position, this.duration);
     }
@@ -324,22 +360,27 @@
       this.startVoice(when, offset);
     }
 
-    startVoice(when, position, endPosition = this.duration) {
+    startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
       const context = audio.context;
       const source = context.createBufferSource();
       source.buffer = this.track.buffer;
       source.loop = this.loop;
+      if (phrase) {
+        source.loop = true;
+        source.loopStart = phrase.offset;
+        source.loopEnd = phrase.offset + phrase.length;
+      }
       source.playbackRate.value = this.rate;
       const envelope = context.createGain();
       envelope.gain.setValueAtTime(0, when);
       envelope.gain.linearRampToValueAtTime(1, when + 0.006);
       source.connect(envelope).connect(this.channel.low);
-      const voice = { source, envelope };
+      const voice = { source, envelope, start: when };
       source.onended = () => {
         source.disconnect();
         envelope.disconnect();
         if (this.voice !== voice) return;
-        this.position = voice.phrase ? this.positionAt(voice.phrase.endTime) : endPosition;
+        this.position = voice.phrases ? this.positionAt(stopTime) : endPosition;
         this.voice = null;
         this.renderPosition();
         this.renderTransport();
@@ -350,17 +391,28 @@
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
       source.start(when, this.position);
-      if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
+      if (phrase) {
+        envelope.gain.setValueAtTime(1, stopTime - 0.006);
+        envelope.gain.linearRampToValueAtTime(0, stopTime);
+        source.stop(stopTime);
+      } else if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
       this.voice = voice;
       this.renderTransport();
     }
 
     releaseVoice(when) {
-      const { source, envelope } = this.voice;
+      const voices = this.voice.segments || [this.voice];
       this.voice = null;
-      envelope.gain.cancelScheduledValues(when);
-      envelope.gain.setTargetAtTime(0, when, 0.003);
-      source.stop(when < this.startedAt ? when : when + 0.015);
+      for (const { source, envelope, start } of voices) {
+        envelope.gain.cancelScheduledValues(when);
+        if (start >= when) {
+          envelope.gain.setValueAtTime(0, when);
+          source.stop(when);
+          continue;
+        }
+        envelope.gain.setTargetAtTime(0, when, 0.003);
+        source.stop(when + 0.015);
+      }
     }
 
     pause(when) {
@@ -413,11 +465,11 @@
     }
 
     alignedPosition(reference, when, position) {
-      const referenceBeat = (reference.positionAt(when) - reference.cue) * reference.bpm / 60;
+      const referenceBeat = (reference.positionAt(when) - reference.beatOrigin) * reference.bpm / 60;
       const phase = referenceBeat - Math.floor(referenceBeat);
       const beatLength = 60 / this.bpm;
-      const nearestBeat = Math.round((position - this.cue) / beatLength - phase);
-      let aligned = this.cue + (nearestBeat + phase) * beatLength;
+      const nearestBeat = Math.round((position - this.beatOrigin) / beatLength - phase);
+      let aligned = this.beatOrigin + (nearestBeat + phase) * beatLength;
       if (aligned < 0) aligned += beatLength;
       if (aligned >= this.duration) aligned -= beatLength;
       return clamp(aligned, 0, this.duration);
@@ -486,7 +538,7 @@
       const center = height / 2;
       const barSpacing = this.bpm ? (240 / this.bpm) * width / this.duration : 32;
       const spacing = barSpacing * Math.max(1, Math.ceil(23 / barSpacing));
-      const marker = this.cue * width / this.duration;
+      const marker = this.beatOrigin * width / this.duration;
       this.ui.waveform.style.setProperty("--cue-position", `${this.cue * 100 / this.duration}%`);
       context.fillStyle = "#ffffff16";
       context.fillRect(0, center, width, 1);
@@ -512,6 +564,44 @@
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
   const picker = createMusicPicker(decks);
   const library = createLibrary(decks, picker);
+
+  function refreshPhrases() {
+    energy.hidden = setLength.value !== "smart";
+    const loaded = decks.filter(deck => deck.track);
+    for (const deck of decks) {
+      const { phrase, waveform } = deck.ui;
+      phrase.textContent = "";
+      phrase.title = "";
+      waveform.style.removeProperty("--drop-position");
+      waveform.style.removeProperty("--phrase-length");
+      if (!deck.track || setLength.value !== "smart") continue;
+      if (deck.worker) {
+        phrase.textContent = "Analyzing…";
+        continue;
+      }
+      const role = loaded.indexOf(deck);
+      const pick = deck.track.picks?.[role];
+      const bpm = deck.bpm;
+      const label = deck.hasCue ? "Cue" : ["Groove", "Break", "Hook"][role];
+      if (!deck.hasCue && !pick) {
+        phrase.textContent = bpm ? `${Math.round(bpm)} BPM` : "Set BPM";
+        continue;
+      }
+      const offset = deck.hasCue ? deck.cue : pick.offset;
+      const duration = Math.min(deck.duration - offset, (pick?.bars || 8) * 240 / (bpm || 120));
+      waveform.style.setProperty("--phrase-start", `${offset * 100 / deck.duration}%`);
+      waveform.style.setProperty("--phrase-length", `${duration * 100 / deck.duration}%`);
+      if (!deck.hasCue && pick.drop) {
+        waveform.style.setProperty("--drop-position", `${pick.drop.offset * 100 / deck.duration}%`);
+        phrase.title = `Bass drop at ${formatTime(pick.drop.offset)} · plays in the final section`;
+      }
+      const uncertain = !deck.manualBpm && deck.track.beat?.uncertain;
+      const tempo = bpm ? (uncertain ? "≈" : "") + Math.round(bpm) + " BPM" : "";
+      const key = deck.musicalKey;
+      phrase.textContent = [label + " " + formatTime(offset), tempo, key && keyName(key)].filter(Boolean).join(" · ");
+      if (uncertain) phrase.title += " Check the estimated tempo in EQ & tempo. Only one section supported it.";
+    }
+  }
 
   function getAudio() {
     if (audio) return audio;
@@ -554,7 +644,7 @@
     const reference = decks[0];
     let beat = -1;
     if (reference.voice && reference.bpm) {
-      const position = reference.positionAt(audio.context.currentTime) - reference.cue;
+      const position = reference.positionAt(audio.context.currentTime) - reference.beatOrigin;
       if (position >= 0) beat = Math.floor(position * reference.bpm / 60) % beatLights.length;
     }
     if (shownBeat === beat) return;
@@ -600,6 +690,21 @@
           : autoSet.mashup ? `Mashup · ${active} · ${Math.round(autoSet.tempo)} BPM`
           : `Closing deck · ${autoSet.at(-1).deck.letter}`;
         if (stageStatusLabel.textContent !== label) stageStatusLabel.textContent = label;
+        if (autoSet.plan) {
+          const { plan, origin } = autoSet;
+          const elapsed = Math.max(0, audio.context.currentTime - origin);
+          const section = plan.boundaries.findLastIndex(time => time <= elapsed);
+          const lead = autoSet[plan.leads[section]].deck.letter;
+          const nextLead = plan.leads[section + 1];
+          const seconds = Math.ceil((plan.boundaries[section + 1] ?? plan.end) - elapsed);
+          const change = nextLead == null ? "Final phrase" : `Bass to ${autoSet[nextLead].deck.letter} in ${seconds}s`;
+          const left = Math.max(0, Math.ceil(plan.end - elapsed));
+          const softened = autoSet.filter((item, i) => item.deck.audible && plan.parts[i].changes[section].clash)
+            .map(item => item.deck.letter);
+          const harmony = softened.length ? ` · Key clash reduced on ${softened.join(" + ")}` : "";
+          const summary = `Auto DJ · Lead ${lead} · ${change} · ${left}s left${harmony}`;
+          if (status.textContent !== summary) status.textContent = summary;
+        }
       }
     }
     const peak = audio ? renderOutput() : 0;
@@ -619,7 +724,8 @@
   function updateMixButton() {
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
-    autoButton.disabled = startingSet || (!autoSet && decks.filter(deck => deck.track).length < 2);
+    const analyzing = setLength.value === "smart" && decks.some(deck => deck.worker);
+    autoButton.disabled = startingSet || (!autoSet && (analyzing || decks.filter(deck => deck.track).length < 2));
     playMix.disabled = Boolean(autoSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
@@ -663,6 +769,7 @@
     updateCrossfade();
     crossfade.disabled = false;
     setLength.disabled = false;
+    energy.disabled = false;
     deckRack.inert = false;
     document.querySelector("#session-tracks").inert = false;
     autoButton.textContent = "Auto DJ";
@@ -673,62 +780,64 @@
   }
 
   function scheduleMashup(set, loaded, when) {
-    const bpmOf = deck => deck.bpm || deck.track.beat?.bpm;
-    const anchor = loaded.find(bpmOf);
-    const tempo = anchor ? bpmOf(anchor) * anchor.rate : 120;
-    const beat = 60 / tempo;
-    const bar = 4 * beat;
-    const end = when + 24 * bar;
+    const smart = setLength.value === "smart";
+    const plan = planMashup(loaded.map(deck => ({
+      bpm: deck.bpm,
+      rate: deck.rate,
+      duration: deck.duration,
+      sampleRate: deck.track.buffer.sampleRate,
+      hasCue: deck.hasCue,
+      picks: deck.track.picks,
+      key: deck.musicalKey,
+      offset: deck.beatOrigin
+    })), smart, energy.value);
+    if (!plan) {
+      autoSet = null;
+      const tempos = loaded.filter(deck => deck.bpm).map(deck => `${deck.letter} ${Math.round(deck.bpm)}`);
+      status.textContent = `BPM too far apart (${tempos.join(", ")}). Check EQ & tempo or choose Quick set.`;
+      return;
+    }
     set.mashup = true;
-    set.tempo = tempo;
+    set.tempo = plan.tempo;
+    set.origin = when;
+    set.plan = plan;
+    const now = audio.context.currentTime;
     for (const [index, deck] of loaded.entries()) {
-      deck.pause(audio.context.currentTime);
-      const start = when + index * bar;
-      set.push({ deck, start, originalRate: deck.rate });
-      const bpm = bpmOf(deck);
-      if (bpm) {
-        let ratio = tempo / bpm;
-        while (ratio > Math.SQRT2) ratio /= 2;
-        while (ratio < 1 / Math.SQRT2) ratio *= 2;
-        deck.setRate(ratio);
+      const { start, rate, phrases, changes } = plan.parts[index];
+      deck.pause(now);
+      set.push({ deck, start: when + start, originalRate: deck.rate });
+      deck.setRate(rate);
+      // Each phrase has its own source. The last source owns completion.
+      const segments = [];
+      for (const [i, phrase] of phrases.entries()) {
+        const stop = phrases[i + 1]?.start ?? plan.end;
+        deck.startVoice(when + phrase.start, phrase.offset, deck.duration, phrase, when + stop);
+        const { source, envelope, start: startedAt } = deck.voice;
+        segments.push({ source, envelope, start: startedAt });
+        deck.voice.segments = segments;
       }
-      const sampleTime = 1 / deck.track.buffer.sampleRate;
-      const offset = clamp(deck.cue || deck.track.beat?.offset || 0, 0, deck.duration - sampleTime);
-      const available = deck.duration - offset;
-      const sourceBar = bar * deck.rate;
-      const bars = [8, 4, 2, 1].find(count => count * sourceBar <= available);
-      const length = bars ? bars * sourceBar : available;
-      deck.startVoice(start, offset);
-      const voice = deck.voice;
-      voice.phrase = { offset, length, endTime: end };
-      voice.source.loopStart = offset;
-      voice.source.loopEnd = offset + length;
-      voice.source.loop = true;
-      voice.source.stop(end);
+      deck.startedAt = when + start;
+      deck.voice.phrases = phrases;
+      deck.voice.origin = when;
 
       const gain = deck.channel.fader.gain;
       const bass = deck.channel.low.gain;
       const lowSetting = deck.ui.low.valueAsNumber;
-      const now = audio.context.currentTime;
       gain.cancelScheduledValues(now);
       bass.cancelScheduledValues(now);
-      const leadGain = 0.84, layerGain = 0.42;
       gain.setValueAtTime(0, now);
-      gain.setValueAtTime(0, start);
-      gain.linearRampToValueAtTime(index === 0 ? leadGain : layerGain, start + beat / 2);
-      bass.setValueAtTime(lowSetting - (index === 0 ? 0 : 14), now);
-      // Give one deck the low end at a time while every layer keeps playing.
-      for (const [section, boundary] of [[1, 8], [2, 16]]) {
-        const change = when + boundary * bar;
-        const wasLead = index === (section - 1) % loaded.length;
-        const isLead = index === section % loaded.length;
-        gain.setValueAtTime(wasLead ? leadGain : layerGain, change);
-        gain.linearRampToValueAtTime(isLead ? leadGain : layerGain, change + beat);
-        bass.setValueAtTime(lowSetting - (wasLead ? 0 : 14), change);
-        bass.linearRampToValueAtTime(lowSetting - (isLead ? 0 : 14), change + beat);
+      bass.setValueAtTime(lowSetting + changes[0].bass, now);
+      for (const [i, change] of changes.entries()) {
+        const time = when + change.time;
+        const previous = changes[i - 1];
+        const ramp = plan.rampBeats * plan.bar / (i === 0 ? 8 : 4);
+        gain.setValueAtTime(previous?.gain ?? 0, time);
+        gain.linearRampToValueAtTime(change.gain, time + ramp);
+        bass.setValueAtTime(lowSetting + (previous ?? change).bass, time);
+        bass.linearRampToValueAtTime(lowSetting + change.bass, time + ramp);
       }
-      gain.setValueAtTime(index === 2 % loaded.length ? leadGain : layerGain, end - bar);
-      gain.linearRampToValueAtTime(0, end);
+      gain.setValueAtTime(changes.at(-1).gain, when + plan.end - plan.bar);
+      gain.linearRampToValueAtTime(0, when + plan.end);
     }
   }
 
@@ -739,19 +848,19 @@
     const set = [];
     autoSet = set;
     try {
-      if (setLength.value === "mashup") {
+      if (setLength.value === "mashup" || setLength.value === "smart") {
         scheduleMashup(set, loaded, when);
+        if (!autoSet) return;
       } else for (const deck of loaded) {
         deck.pause(now);
         const previous = set.at(-1);
         const item = { deck, originalRate: deck.rate };
         set.push(item);
-        const pulse = deck.track.beat;
-        const bpm = deck.bpm || pulse?.bpm;
+        const bpm = deck.bpm;
         const targetRate = previous?.bpm / bpm;
         if (targetRate >= 0.92 && targetRate <= 1.08) deck.setRate(targetRate);
         item.bpm = bpm * deck.rate;
-        const cue = deck.cue || (deck.bpm ? 0 : pulse?.offset) || 0;
+        const cue = deck.hasCue || deck.manualBpm ? deck.cue : deck.beatOrigin;
         const offset = cue < deck.duration ? cue : 0;
         const available = (deck.duration - offset) / deck.rate;
         const length = Math.min(available, Number(setLength.value) || available);
@@ -779,6 +888,7 @@
       }
       crossfade.disabled = true;
       setLength.disabled = true;
+      energy.disabled = true;
       deckRack.inert = true;
       document.querySelector("#session-tracks").inert = true;
       autoButton.textContent = "Stop Auto DJ";
@@ -791,6 +901,10 @@
     }
   }
 
+  setLength.addEventListener("change", () => {
+    refreshPhrases();
+    updateMixButton();
+  });
   autoButton.addEventListener("click", async () => {
     if (autoSet) return finishSet(false);
     if (startingSet) return;

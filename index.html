@@ -11,6 +11,7 @@
   <script defer src="turntable.js"></script>
   <script defer src="music-picker.js"></script>
   <script defer src="stage.js"></script>
+  <script defer src="mashup.js"></script>
   <script defer src="mixer.js"></script>
 </head>
 <body>
@@ -66,10 +67,17 @@
       <div class="stage-controls">
         <button id="auto-dj" type="button" aria-pressed="false" title="Load at least two decks to play an automatic set" disabled>Auto DJ</button>
         <select id="set-length" aria-label="Auto DJ mode">
+          <option value="smart">Phrase mashup</option>
           <option value="mashup">Mashup · layers</option>
           <option value="30">Quick set · 30s</option>
           <option value="60">1 min per deck</option>
           <option value="0">Full tracks</option>
+        </select>
+        <select id="mix-energy" aria-label="Mashup energy" title="Mashup energy">
+          <option value="chill">Chill</option>
+          <option value="party" selected>Party</option>
+          <option value="club">Club</option>
+          <option value="festival">Festival</option>
         </select>
         <div class="stage-tempo">
           <div class="bpm-display"><span id="stage-bpm">—</span><span>Deck A BPM</span></div>
@@ -230,8 +238,9 @@
         <span class="playhead" aria-hidden="true"></span>
         <input class="seek" data-part="seek" type="range" min="0" max="1" value="0" step="0.01">
       </div>
-      <div class="timecode" aria-hidden="true">
+      <div class="timecode">
         <span data-part="time">0:00.0</span>
+        <span data-part="phrase" class="phrase-info"></span>
         <span data-part="duration">0:00.0</span>
       </div>
 
@@ -251,6 +260,9 @@
       </label>
       <details class="adjustments">
       <summary>EQ &amp; tempo</summary>
+      <label class="key-choice">Musical key
+        <select data-part="key"><option value="">Auto</option></select>
+      </label>
       <div class="timing">
         <label class="bpm-control">
           <span>Track BPM</span>

@@ -33,12 +33,16 @@ For a club set, check the rights for each recording and keep any required credit
 - Turn a record and release it to seek. One revolution moves 1.8 seconds. With the record focused, the arrow keys move 0.1 seconds and Shift plus an arrow moves 5 seconds. Rotation follows playback speed and respects reduced motion.
 - Expand **EQ & tempo** for the three EQ bands, BPM, tempo and beat controls.
 - The crossfader blends Decks A and B. Use Deck C's channel level to layer a third track.
-- For your own tracks, enter the BPM and use **Set beat** at the first beat. **Sync** on Deck B or C matches Deck A's tempo and aligns their beats during playback. Tempo adjustments also change pitch.
+- DJ System scans each song in the background. **Sync** on Deck B or C uses the detected BPM to match Deck A and align their beats. To correct the estimate, enter the BPM and use **Set beat** at the first beat. Clear the BPM field to restore automatic tempo detection. Tempo adjustments also change pitch.
 
 ## Play an automatic set
 
 1. Load songs onto at least two decks. Auto DJ plays them once in deck order and skips empty decks. For example, load the opener on A and the closer on C for a two-song set.
-2. Choose **Mashup · layers** (the default) to loop sections of the loaded songs together for 24 bars. Each deck enters one bar after the previous deck. The lead and bass shift every eight bars. Set a cue on a drum break, instrumental or vocal hook to choose the section for each deck. Mashup uses the first available BPM as the tempo reference, or a 120 BPM timing grid if none is available. Tempo changes also change pitch.
+2. Choose **Phrase mashup** (the default) for a 24-bar arrangement. Try a groove on A, a percussion break on B and a hook on C. At bar 9 the second deck takes the bass. In **Party**, each deck joins two bars after the previous one and the opening groove returns at bar 17. At 120 BPM the set lasts 48 seconds.
+   Choose **Chill** for softer layers, three-bar entries and a return at bar 21. **Club** brings in a new deck every bar, then repeats a one-bar hook at bar 17. **Festival** uses the same quick entries, sharper bass changes and an early return at bar 13.
+   The key beside each phrase is an estimate of the original recording. Open **EQ & tempo → Musical key** to correct it or return to Auto. Phrase mashup accounts for pitch changes from playback speed and lowers a backing layer by 40% when its key appears to clash with the lead. Unknown keys leave the layer at its preset level.
+   The mint bar above each waveform marks the selected phrase. A pink triangle marks a likely bass drop for the final section. The picks use bass, midrange, treble and rhythmic accents. **Set beat** overrides automatic selection for that deck, including at zero. With two tracks the first takes the groove and the second takes the break.
+   Phrase mashup looks for a common tempo within 8% of each detected beat rate, accounting for half and double time. If the tempos are too far apart, check the BPM values or choose Quick set. For the original one-bar entries and rotating lead, choose **Mashup · layers**. Both modes use a 120 BPM grid when no tempo is available.
    For sequential transitions, choose **Quick set · 30s**, **1 min per deck**, or **Full tracks**. The duration includes the transition.
 3. Click **Auto DJ** to start and watch the countdown to the next deck. Auto DJ estimates the pulse of tracks with a steady beat and uses a timed fade when the estimate is uncertain. You can enter a BPM under **EQ & tempo** and use **Set beat** to refine the timing. Auto DJ adjusts tempo by up to 8% for compatible tracks.
 

@@ -11,7 +11,18 @@
   background: #494884;
   scrollbar-color: #cec6ff66 transparent;
 }
-#set-length { max-width: 135px; padding: 6px; color: #fff; background: #494377; border: 1px solid #ffffff55; border-radius: 8px; }
+#set-length, #mix-energy, .key-choice select { max-width: 135px; padding: 6px; color: #fff; background: #494377; border: 1px solid #ffffff55; border-radius: 8px; }
+.key-choice { display: flex; align-items: center; justify-content: space-between; margin-block: 8px; font-size: 12px; }
+.stage-controls { gap: 10px; align-items: center; }
+#set-length { max-width: 155px; }
+#mix-energy, #set-length { font-size: 13px; }
+.timecode span:not(.phrase-info) { flex: none; }
+@media (max-width: 1090px) {
+  .deck .timecode .phrase-info { font-size: 10px; letter-spacing: -0.4px; }
+}
+@media (min-width: 1001px) and (max-width: 1180px) and (max-height: 830px) {
+  .stage .stage-controls { position: static; }
+}
 body {
   background:
     radial-gradient(ellipse at 1% 0%, #c29add 0, transparent 42%),
@@ -153,6 +164,9 @@ input::placeholder { color: #ece8ffcc; }
 .waveform { height: clamp(36px,5.5vh,62px); margin-top: 10px; background: #26245148; border: 1px solid #ffffff26; border-radius: 10px; }
 .empty-action { border: 0; background: #ffffff0b; color: #fff; }
 .timecode { margin: 5px 0; font-size: 11px; }
+.phrase-info { color: #fff; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-inline: 5px; }
+.waveform::before { content: ""; position: absolute; left: var(--drop-position, -12px); bottom: 0; border: 5px solid transparent; border-bottom: 7px solid #ffafda; transform: translateX(-50%); pointer-events: none; }
+.waveform::after { content: ""; position: absolute; top: 0; height: 3px; left: var(--phrase-start, 0%); width: var(--phrase-length, 0%); background: #a3ffed; pointer-events: none; }
 .transport { align-items: center; justify-content: center; gap: 8px; margin: 3px 0 12px; }
 .transport button { flex: 0 1 auto; min-width: 0; min-height: 30px; padding: 0 9px; border: 0; background: transparent; color: white; }
 .transport button:hover { background: #ffffff20; }
