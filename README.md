@@ -13,7 +13,7 @@ npm ci
 npm start
 ```
 
-Run `npm test` for the offline import tests. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`.
+Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`.
 
 ## Add music
 
@@ -41,6 +41,7 @@ For a club set, check the rights for each recording and keep any required credit
 2. Choose **Phrase mashup** (the default) for a 24-bar arrangement. Try a groove on A, a percussion break on B and a hook on C. At bar 9 the second deck takes the bass. In **Party**, each deck joins two bars after the previous one and the opening groove returns at bar 17. At 120 BPM the set lasts 48 seconds.
    Choose **Chill** for softer layers, three-bar entries and a return at bar 21. **Club** brings in a new deck every bar, then repeats a one-bar hook at bar 17. **Festival** uses the same quick entries, sharper bass changes and an early return at bar 13.
    **Phrase mashup** preserves the original pitch when matching tempos. Auto DJ prepares the selected loops in a background worker before playback. Click **Cancel** during preparation to return to the manual controls. Manual tempo changes, **Mashup · layers** and sequential modes still change pitch with playback speed.
+   Phrase mashup makes room for the lead by reducing the other deck’s midrange by 2 dB and the repeating third layer’s midrange by 4 dB. The EQ follows the lead and returns to your settings when the set stops. Overlapping vocals can still be audible. Use **Set beat** on an instrumental passage to avoid competing lyrics.
    The key beside each phrase is an estimate of the original recording. Open **EQ & tempo → Musical key** to correct it or return to Auto. Phrase mashup lowers a backing layer by 40% when its original key appears to clash with the lead. Unknown keys leave the layer at its preset level.
    The mint bar above each waveform marks the selected phrase. A pink triangle marks a likely bass drop for the final section. The picks use bass, midrange, treble and rhythmic accents. **Set beat** overrides automatic selection for that deck, including at zero. With two tracks the first takes the groove and the second takes the break.
    Phrase mashup looks for a common tempo within 8% of each detected beat rate, accounting for half and double time. If the tempos are too far apart, check the BPM values or choose Quick set. For the original one-bar entries and rotating lead, choose **Mashup · layers**. Both modes use a 120 BPM grid when no tempo is available.

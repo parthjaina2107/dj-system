@@ -32,6 +32,12 @@ test("silence and a rapidly drifting pulse do not return a steady grid", () => {
 
 const tracks = [120, 124, 128].map(bpm => ({ bpm, rate: 1, duration: 60, offset: 0, sampleRate: 44100 }));
 
+test("phrase EQ follows the lead and leaves classic layers unchanged", () => {
+  const mids = smart => planMashup(tracks, smart).parts.map(part => part.changes.map(change => change.mid));
+  assert.deepEqual(mids(true), [[0, -2, 0], [-2, 0, -2], [-4, -4, -4]]);
+  assert.deepEqual(mids(false), Array(3).fill([0, 0, 0]));
+});
+
 test("key detection distinguishes major and minor chords and skips silence", () => {
   const rate = 16000;
   const samples = new Float32Array(rate * 4);

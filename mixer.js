@@ -800,8 +800,10 @@
       deck.channel.fader.gain.cancelScheduledValues(now);
       deck.channel.fader.gain.setValueAtTime(1, now);
       if (set.mashup) {
-        deck.channel.low.gain.cancelScheduledValues(now);
-        deck.channel.low.gain.setValueAtTime(deck.ui.low.valueAsNumber, now);
+        for (const band of ["low", "mid"]) {
+          deck.channel[band].gain.cancelScheduledValues(now);
+          deck.channel[band].gain.setValueAtTime(deck.ui[band].valueAsNumber, now);
+        }
         deck.renderPosition();
       }
       deck.setRate(originalRate);
@@ -902,20 +904,25 @@
       deck.voice.origin = when;
 
       const gain = deck.channel.fader.gain;
-      const bass = deck.channel.low.gain;
-      const lowSetting = deck.ui.low.valueAsNumber;
+      const bands = [["low", "bass"], ["mid", "mid"]].map(([band, key]) => ({
+        param: deck.channel[band].gain, setting: deck.ui[band].valueAsNumber, key
+      }));
       gain.cancelScheduledValues(now);
-      bass.cancelScheduledValues(now);
       gain.setValueAtTime(0, now);
-      bass.setValueAtTime(lowSetting + changes[0].bass, now);
+      for (const { param, setting, key } of bands) {
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(setting + changes[0][key], now);
+      }
       for (const [i, change] of changes.entries()) {
         const time = when + change.time;
         const previous = changes[i - 1];
         const ramp = plan.rampBeats * plan.bar / (i === 0 ? 8 : 4);
         gain.setValueAtTime(previous?.gain ?? 0, time);
         gain.linearRampToValueAtTime(change.gain, time + ramp);
-        bass.setValueAtTime(lowSetting + (previous ?? change).bass, time);
-        bass.linearRampToValueAtTime(lowSetting + change.bass, time + ramp);
+        for (const { param, setting, key } of bands) {
+          param.setValueAtTime(setting + (previous ?? change)[key], time);
+          param.linearRampToValueAtTime(setting + change[key], time + ramp);
+        }
       }
       gain.setValueAtTime(changes.at(-1).gain, when + plan.end - plan.bar);
       gain.linearRampToValueAtTime(0, when + plan.end);

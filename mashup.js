@@ -66,7 +66,9 @@ function planMashup(tracks, smart, energy = "party") {
       const clash = smart && !primary && keysClash(track.key, tracks[lead].key);
       if (smart && !primary) gain *= arrangement.layers;
       if (clash) gain *= 0.6;
-      return { time, gain, bass: primary ? 0 : -14, clash };
+      // Leave room for the lead, especially under the repeating third-deck hook.
+      const mid = smart && !primary ? (index === 2 ? -4 : -2) : 0;
+      return { time, gain, bass: primary ? 0 : -14, mid, clash };
     });
     return { start, rate, phrases, changes };
   });
