@@ -183,15 +183,58 @@
       return this.track?.buffer.duration ?? 0;
     }
 
+    // All parts get the same audio-clock timestamp. Retarget a moving fader
+    // from its instantaneous value, even if another input arrives mid-ramp.
     updateStems(immediate = false) {
+      const voice = this.voice;
+      if (!voice?.stemGains) return;
       const soloing = Object.values(this.stemControls).some(control => control.solo);
-      for (const [key, control] of Object.entries(this.stemControls)) {
-        const value = stemGain(control, soloing);
-        const gain = this.voice?.stemGains?.[key].gain;
-        if (!gain) continue;
-        if (immediate) gain.value = value;
-        else gain.setTargetAtTime(value, audio.context.currentTime, 0.008);
+      const when = Math.max(voice.stemStart, audio.context.currentTime + 0.004);
+      const end = when + 0.032;
+      const fade = (gain, target) => {
+        const previous = voice.stemTargets.get(gain);
+        voice.stemTargets.set(gain, target);
+        if (immediate) {
+          gain.value = target;
+          return;
+        }
+        if (when < voice.stemFadeEnd) {
+          gain.cancelAndHoldAtTime(when);
+        } else {
+          // Without an anchor, a Web Audio ramp can begin at the previous
+          // event (or time zero), jumping ahead on the first rendered frame.
+          gain.setValueAtTime(previous, when);
+        }
+        gain.linearRampToValueAtTime(target, end);
+      };
+      const original = !this.track?.stems || Object.values(this.stemControls)
+        .every(control => stemGain(control, soloing) === 1);
+      fade(voice.dry.gain, original ? 1 : 0);
+      for (const [key, gain] of Object.entries(voice.stemGains)) {
+        fade(gain.gain, original ? 0 : stemGain(this.stemControls[key], soloing));
       }
+      voice.stemFadeEnd = immediate ? 0 : end;
+      return end;
+    }
+
+    attachStems(when, offset) {
+      const voice = this.voice;
+      if (!voice?.dry || voice.stemGains || offset >= this.duration) return;
+      voice.stemStart = when;
+      voice.stemGains = {};
+      voice.stemTargets = new Map();
+      for (const [key, buffer] of Object.entries(this.track.stems)) {
+        const node = audio.context.createBufferSource();
+        node.buffer = buffer;
+        node.loop = this.loop;
+        node.playbackRate.value = this.rate;
+        const gain = voice.stemGains[key] = audio.context.createGain();
+        gain.gain.value = 0;
+        node.connect(gain).connect(voice.envelope);
+        voice.sources.push(node);
+        node.start(when, offset);
+      }
+      this.updateStems(true);
     }
 
     resetStems() {
@@ -199,7 +242,7 @@
         Object.assign(control, { level: 100, muted: false, solo: false });
         control.render();
       }
-      this.updateStems();
+      return this.updateStems();
     }
 
     renderStems() {
@@ -219,8 +262,16 @@
       if (!track || startingSet || autoSet) return;
       if (track.stems) {
         delete track.stems;
-        this.resetStems();
-        if (this.voice) this.seek(this.positionAt(audio.context.currentTime + scheduleAhead));
+        const end = this.resetStems();
+        if (this.voice?.stemGains) {
+          // The original source never stops. Release only the muted layers.
+          for (const node of this.voice.sources.splice(1)) {
+            node.onended = () => node.disconnect();
+            node.stop(end + 0.005);
+          }
+          delete this.voice.stemGains;
+          delete this.voice.stemTargets;
+        }
         ui.stemStatus.textContent = "Original audio restored.";
         this.renderStems();
         return;
@@ -256,7 +307,10 @@
         }
         track.stems = stems;
         track.prepared = null;
-        if (this.voice) this.seek(this.positionAt(audio.context.currentTime + scheduleAhead));
+        if (this.voice) {
+          const when = Math.max(this.startedAt, audio.context.currentTime + scheduleAhead);
+          this.attachStems(when, this.positionAt(when));
+        }
         ui.stemStatus.textContent = "M mute · S solo · Other includes remaining instruments";
       } catch {
         if (this.track === track) ui.stemStatus.textContent = signal.aborted
@@ -479,8 +533,8 @@
     startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
       const context = audio.context;
       const source = context.createBufferSource();
-      const stems = !phrase && !autoSet && this.track.stems;
-      source.buffer = stems ? stems.vocals : phrase?.rendered ?? this.track.buffer;
+      const manual = !phrase && !autoSet;
+      source.buffer = phrase?.rendered ?? this.track.buffer;
       source.loop = this.loop;
       if (phrase) {
         source.loop = true;
@@ -494,19 +548,9 @@
       envelope.connect(this.channel.low);
       const sources = [source];
       const voice = { source, sources, envelope, start: when };
-      if (stems) {
-        voice.stemGains = {};
-        for (const [key, buffer] of Object.entries(stems)) {
-          const node = key === "vocals" ? source : context.createBufferSource();
-          if (node !== source) {
-            node.buffer = buffer;
-            node.loop = source.loop;
-            node.playbackRate.value = this.rate;
-            sources.push(node);
-          }
-          const gain = voice.stemGains[key] = context.createGain();
-          node.connect(gain).connect(envelope);
-        }
+      if (manual) {
+        voice.dry = context.createGain();
+        source.connect(voice.dry).connect(envelope);
       } else source.connect(envelope);
       source.onended = () => {
         for (const node of sources) node.disconnect();
@@ -527,10 +571,8 @@
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
       this.voice = voice;
-      if (stems) this.updateStems(true);
-      for (const node of sources) {
-        node.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
-      }
+      source.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+      if (manual && this.track.stems) this.attachStems(when, this.position);
       if (phrase) {
         envelope.gain.setValueAtTime(1, stopTime - 0.006);
         envelope.gain.linearRampToValueAtTime(0, stopTime);

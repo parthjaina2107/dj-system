@@ -22,6 +22,10 @@ Run `npm test` for offline tests covering imports, beat detection, mashup planni
 2. When the badge reads **Ready**, play the deck and adjust **Vocals**, **Drums**, **Bass** and **Other** independently. **Other** includes the remaining instruments and separation residual. Use **M** to mute or **S** to solo. You can solo several parts together. Mute takes priority.
 3. **Reset** restores all four levels to 100% and clears mute and solo. **Remove stems** returns the deck to the original recording and frees the prepared parts. Replacing the recording also clears them.
 
+On a playing deck the original audio keeps running when separation finishes. Faders, mute, solo and reset use synchronized 32 ms fades. Returning all four parts to full level brings back the original signal without restarting the transport.
+
+To check switching after a code change, run `npm run test:stems`. This offline Electron test uses a steady level and a 1 kHz tone to detect level jumps and timing shifts during rapid edits. It does not require downloaded weights or an audio device.
+
 The app processes one deck at a time in overlapping 11-second windows. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). Prepared stems last for the current session. The original files stay untouched. Some sounds may bleed into adjacent parts.
 
 Manual stem settings are independent of Auto DJ. Wait for separation to finish or cancel it before starting a set. **AI vocal mix** can reuse a prepared vocal stem even when its manual fader is muted. Ending the set restores manual control.
