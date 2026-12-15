@@ -8,7 +8,7 @@ Aurora and Orbit draw visual inspiration from OriginKit's flowing folds and glow
 
 ## Local vocal separation
 
-The Windows app includes [SCNet](https://github.com/starrytong/SCNet) in the [audiojs ONNX conversion](https://huggingface.co/audiojs/scnet), Copyright (c) 2024 starrytong, and [ONNX Runtime](https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation. Both use the MIT license below.
+The Windows app includes [SCNet](https://github.com/starrytong/SCNet) and [SCNet-large](https://huggingface.co/audiojs/scnet-large) in the [audiojs ONNX conversion](https://huggingface.co/audiojs/scnet), Copyright (c) 2024 starrytong, and [ONNX Runtime](https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation. Both use the MIT license below.
 
 [AudioJS](https://github.com/audiojs) neural separation, runtime and resampling libraries are included under the MIT license, Copyright 2026 Dmitry Iv. and audiojs contributors. See the bundled neural-separate-NOTICE.txt for upstream credits.
 

@@ -211,6 +211,8 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 .stem-body [data-part="separate"] { flex: 1; background: #8869dcab; }
 .stem-body small { display: block; font-size: 11px; line-height: 1.4; }
 .stem-body progress { width: 100%; accent-color: #a3ffed; height: 6px; }
+.stem-body .key-choice { flex-wrap: wrap; gap: 5px; margin: 0 0 9px; }
+.stem-body select { max-width: 100%; min-width: 0; }
 .session-footer { padding: 2px 5px; margin-top: 12px; }
 .master {
   position: sticky; bottom: 10px; z-index: 4; grid-column: 1/-1;

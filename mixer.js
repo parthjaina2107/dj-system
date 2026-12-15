@@ -254,6 +254,8 @@
       ui.separate.textContent = running ? "Cancel" : ready ? "Remove stems" : "Separate track";
       ui.stemControls.hidden = ui.resetStems.hidden = !ready;
       ui.stemProgress.hidden = !running;
+      ui.qualityLabel.hidden = ready;
+      ui.stemQuality.disabled = running;
     }
 
     async prepareStems() {
@@ -289,7 +291,8 @@
       stemJob = { controller, deck: this };
       updateMixButton();
       try {
-        const windows = stemWindows(length, sampleRate);
+        const quality = ui.stemQuality.value === "detail";
+        const windows = stemWindows(length, sampleRate, quality);
         const stems = {};
         for (const key of Object.keys(stemNames)) {
           stems[key] = audio.context.createBuffer(numberOfChannels, length, sampleRate);
@@ -300,7 +303,7 @@
           ui.stemStatus.textContent = `Separating locally · Part ${i + 1} of ${windows.length}`;
           const channels = Array.from({ length: numberOfChannels }, (_, channel) =>
             buffer.getChannelData(channel).slice(chunk.start, chunk.end));
-          const result = await window.musicSources.separate(channels, sampleRate);
+          const result = await window.musicSources.separate(channels, sampleRate, quality);
           signal.throwIfAborted();
           if (!result) throw new Error("Stem separation failed");
           writeStemWindow(buffer, stems, result, chunk);

@@ -23,7 +23,8 @@ function connectMusicSources(window) {
     requestStems = null;
     child?.kill();
   }
-  ipcMain.handle("stems:backing", (event, channels, sampleRate, full = false) => {
+  ipcMain.handle("stems:backing", (event, channels, sampleRate, full = false, quality = false) => {
+    if (typeof quality !== "boolean" || (quality && !full)) return null;
     if (!isMixer(event) || requestStems || typeof full !== "boolean" || !Number.isInteger(sampleRate) ||
         sampleRate < 8000 || sampleRate > 192000 || !Array.isArray(channels) ||
         channels.length < 1 || channels.length > 2 ||
@@ -50,7 +51,7 @@ function connectMusicSources(window) {
       requestStems = resolve;
       stemTimer = setTimeout(stopProcessor, 180000);
       const weights = path.join(app.isPackaged ? process.resourcesPath : __dirname, "models");
-      processor.postMessage({ channels, sampleRate, weights, full });
+      processor.postMessage({ channels, sampleRate, weights, full, quality });
     });
   });
   ipcMain.on("stems:cancel", event => { if (isMixer(event)) stopProcessor(); });

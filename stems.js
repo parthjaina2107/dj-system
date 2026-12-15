@@ -2,26 +2,28 @@
 
 const stemNames = { vocals: "Vocals", drums: "Drums", bass: "Bass", other: "Other" };
 
-// SCNet hears eleven seconds at a time. Overlap neighboring windows by a
-// second to avoid joining two independent predictions at a hard edge.
-function stemWindows(length, sampleRate) {
+// Spread full windows evenly so the final prediction always has context.
+function stemWindows(length, sampleRate, quality = false) {
   const windows = [];
-  for (let start = 0; start < length; start += sampleRate * 10) {
-    const end = Math.min(start + sampleRate * 11, length);
-    windows.push({ start, end, overlap: start ? sampleRate : 0 });
-    if (end === length) break;
+  const size = Math.min(length, sampleRate * 11);
+  const steps = Math.ceil((length - size) / (sampleRate * (quality ? 8 : 10)));
+  for (let i = 0; i <= steps; i++) {
+    const start = Math.round(i * (length - size) / (steps || 1));
+    windows.push({ start, end: start + size, overlap: i ? windows[i - 1].end - start : 0 });
   }
   return windows;
 }
 
 function writeStemWindow(input, output, result, { start, end, overlap }) {
+  const fade = new Float32Array(overlap);
+  for (let i = 0; i < overlap; i++) fade[i] = 0.5 - 0.5 * Math.cos(Math.PI * i / overlap);
   for (let channel = 0; channel < input.numberOfChannels; channel++) {
     for (const key of ["vocals", "drums", "bass"]) {
       const target = output[key].getChannelData(channel);
       const chunk = result[key][channel];
       if (chunk.length !== end - start) throw new Error("Incorrect stem length");
       for (let i = 0; i < overlap; i++) {
-        target[start + i] += (chunk[i] - target[start + i]) * i / overlap;
+        target[start + i] += (chunk[i] - target[start + i]) * fade[i];
       }
       target.set(chunk.subarray(overlap), start + overlap);
     }

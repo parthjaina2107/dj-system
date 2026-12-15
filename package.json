@@ -1,6 +1,6 @@
 {
   "name": "dj-system",
-  "version": "0.6.0-alpha.3",
+  "version": "0.6.0-alpha.4",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
@@ -29,6 +29,7 @@
     "artifactName": "DJ System.exe",
     "extraResources": [
       "models/scnet/scnet.int8.onnx",
+      "models/scnet-large/scnet-large.int8.onnx",
       {
         "from": "node_modules/@audio/neural-separate/NOTICE",
         "to": "neural-separate-NOTICE.txt"
