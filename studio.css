@@ -105,6 +105,8 @@ input::placeholder { color: #ece8ffcc; }
   border: 1px solid #ffffff40; background: linear-gradient(108deg,#312967ba,#292e69a6);
   box-shadow: inset 0 1px #ffffff14; color: #fff; font-size: 13px;
 }
+#remix:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:8px 22px; margin-bottom:8px; }
+#remix select { margin-left:4px; border-radius:9px; padding:4px 8px; background:#383769; color:white; border:1px solid #ffffff44; }
 #relay-message { line-height: 1.5; }
 #relay-live { display: flex; align-items: center; flex-wrap: wrap; gap: 8px clamp(12px,2vw,30px); }
 #relay-live b { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 8px; background: #ffffff26; }

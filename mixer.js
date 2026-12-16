@@ -7,7 +7,7 @@
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
   const setLength = document.querySelector("#set-length");
-  const usesPhrases = () => ["smart", "stems", "relay"].includes(setLength.value);
+  const usesPhrases = () => ["smart", "stems", "relay", "remix"].includes(setLength.value);
   const energy = document.querySelector("#mix-energy");
   const relayMonitor = document.querySelector("#relay-monitor");
   const relayMessage = document.querySelector("#relay-message");
@@ -304,6 +304,7 @@
       if (!track || startingSet || autoSet) return;
       if (track.stems) {
         delete track.stems;
+        track.prepared = null;
         const end = this.resetStems();
         if (this.voice?.stemGains) {
           // The original source never stops. Release only the muted layers.
@@ -615,6 +616,7 @@
         source.connect(voice.dry).connect(envelope);
       } else if (phrase?.curves) {
         const origin = when - phrase.start;
+        voice.layerLevels = {};
         for (const [key, points] of Object.entries(phrase.curves)) {
           const node = key === "vocals" ? source : context.createBufferSource();
           if (node !== source) {
@@ -623,6 +625,7 @@
             sources.push(node);
           }
           const level = context.createGain();
+          voice.layerLevels[key] = level.gain;
           level.gain.value = 0;
           points.forEach(([time, value], i) => {
             if (i % 2) level.gain.linearRampToValueAtTime(value, origin + time);
@@ -942,8 +945,56 @@
     return peak;
   }
 
+  const remix = document.querySelector("#remix");
+  const usesRelay = () => ["relay", "remix"].includes(setLength.value);
+  const routes = () => Object.fromEntries(Array.from(remix.querySelectorAll("select"),
+    select => [select.dataset.route, Number(select.value)]));
+
+  function planRemix(plan) {
+    plan.routes = routes();
+    for (const [i, part] of plan.parts.entries()) {
+      const phrase = part.phrases[0];
+      part.start = phrase.start = phrase.phase = 0;
+      part.changes = [{ time: 0, gain: 0.88, bass: 0, mid: 0 }];
+      phrase.curves = Object.fromEntries(Object.entries(plan.routes).map(([key, owner]) =>
+        [key, [[0, 0], [0.015, Number(owner === i)]]]));
+    }
+  }
+
+  remix.addEventListener("change", () => {
+    if (!autoSet?.plan?.routes) return;
+    const { origin, plan } = autoSet;
+    const now = audio.context.currentTime;
+    const bars = Math.max(1, Math.ceil((now + scheduleAhead - origin) / plan.bar));
+    const when = origin + bars * plan.bar;
+    if (when >= origin + plan.end) {
+      plan.nextSet = true;
+      return;
+    }
+    // Every layer is already looping. Replace pending edits without restarting audio.
+    plan.routes = routes();
+    plan.switchAt = when;
+    for (const [i, item] of autoSet.entries()) {
+      for (const [key, owner] of Object.entries(plan.routes)) {
+        const level = item.deck.voice.layerLevels[key];
+        level.cancelScheduledValues(when);
+        level.setTargetAtTime(Number(owner === i), when, 0.006);
+      }
+    }
+  });
+
+  function drawRemix(plan, elapsed, left) {
+    const wait = plan.switchAt - audio.context.currentTime;
+    const event = plan.nextSet ? "Changes saved for next set" : wait > 0 ? "Switch in " + Math.ceil(4 * wait / plan.bar) + " beats"
+      : Object.values(plan.routes).every(i => i < 0) ? "All parts off" : "Live";
+    const summary = "Custom remix · " + event + " · Bar " + Math.min(24, 1 + Math.floor(elapsed / plan.bar)) + " / 24 · " + left + "s";
+    if (relayMessage.textContent !== summary) relayMessage.textContent = summary;
+    return summary;
+  }
+
   function showRelayMessage(message) {
-    relayMonitor.hidden = setLength.value !== "relay";
+    remix.hidden = setLength.value !== "remix";
+    relayMonitor.hidden = !usesRelay();
     relayLive.hidden = true;
     relayMessage.hidden = false;
     relayMessage.textContent = message;
@@ -1003,7 +1054,8 @@
           const harmony = softened.length ? ` · Key clash reduced on ${softened.join(" + ")}` : "";
           const mode = plan.echoes ? "AI vocal mix" : "Auto DJ";
           let summary = `${mode} · Lead ${lead} · ${change} · ${left}s left${harmony}`;
-          if (plan.relay) summary = drawRelay(plan, section, elapsed, left);
+          if (plan.routes) summary = drawRemix(plan, elapsed, left);
+          else if (plan.relay) summary = drawRelay(plan, section, elapsed, left);
           if (status.textContent !== summary) status.textContent = summary;
         }
       }
@@ -1028,7 +1080,7 @@
     const live = decks.some(deck => deck.voice);
     const analyzing = usesPhrases() && decks.some(deck => deck.worker);
     autoButton.disabled = !startingSet && !autoSet &&
-      (Boolean(stemJob) || analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < 2);
+      (Boolean(stemJob) || analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < (setLength.value === "remix" ? 3 : 2));
     playMix.disabled = Boolean(autoSet || startingSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
@@ -1089,7 +1141,7 @@
     autoButton.setAttribute("aria-pressed", "false");
     autoButton.title = "Start the selected Auto DJ mode";
     status.textContent = completed ? "Auto DJ finished the set." : "Auto DJ stopped. Manual controls are ready.";
-    if (set.plan?.relay) showRelayMessage(status.textContent);
+    if (set.plan?.relay || set.plan?.routes) showRelayMessage(status.textContent);
     updateMixButton();
   }
 
@@ -1151,7 +1203,7 @@
           if (cached) prepared.set(key, cached);
           if (!prepared.has(key)) {
             if (relay) {
-              status.textContent = `Stem relay · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
+              status.textContent = `${setLength.value === "remix" ? "Custom remix" : "Stem relay"} · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
               showRelayMessage(status.textContent);
             }
             let channels = relay ? await relayChannels(track, start, length, signal) : Array.from({ length: numberOfChannels }, (_, channel) =>
@@ -1298,7 +1350,7 @@
     const { signal } = startingSet;
     if (signal.aborted) return;
     const loaded = decks.filter(deck => deck.track);
-    if (loaded.length < 2) return;
+    if (loaded.length < (setLength.value === "remix" ? 3 : 2)) return;
     let plan;
     if (setLength.value === "mashup" || usesPhrases()) {
       const late = loaded.find(deck => deck.hasCue && deck.duration - deck.cue < 0.1);
@@ -1313,14 +1365,15 @@
         return;
       }
       const stems = setLength.value === "stems";
-      const relay = setLength.value === "relay";
+      const relay = usesRelay();
       if (relay) for (const part of plan.parts) part.phrases.length = 1;
       if (stems) planVocals(plan);
       if (relay || stems || (usesPhrases() && plan.parts.some(part => part.rate !== 1))) {
         status.textContent = "Matching tempos while preserving pitch…";
         try {
           await preparePhrases(plan, loaded, signal, relay);
-          if (relay) {
+          if (setLength.value === "remix") planRemix(plan);
+          else if (relay) {
             const levels = plan.parts.map(part => Object.fromEntries(Object.entries(part.phrases[0].layers).map(([key, layer]) => {
               let sum = 0, count = 0;
               for (let c = 0; c < layer.numberOfChannels; c++) {
@@ -1397,11 +1450,14 @@
 
   setLength.addEventListener("change", () => {
     showRelayMessage("Load two or three tracks. Click Auto DJ to prepare a 24-bar set on this computer.");
-    if (setLength.value === "relay") {
+    if (setLength.value === "remix") {
+      status.textContent = "Load all three decks and click Auto DJ. Change sources live on the next bar.";
+      showRelayMessage(status.textContent);
+    } else if (setLength.value === "relay") {
       status.textContent = "Stem relay · Auto DJ trades vocals, blends drums and drops the bass. Local processing may take a minute.";
     } else if (setLength.value === "stems") {
       status.textContent = "AI vocal mix · Local processing may take a minute. Click Auto DJ to start.";
-    } else if (status.textContent.startsWith("AI vocal mix · Local") || status.textContent.startsWith("Stem relay ·")) {
+    } else if (status.textContent.startsWith("Load all three decks") || status.textContent.startsWith("AI vocal mix · Local") || status.textContent.startsWith("Stem relay ·")) {
       status.textContent = "Choose a set and click Auto DJ to start.";
     }
     refreshPhrases();
@@ -1423,7 +1479,7 @@
     finally {
       startingSet = null;
       if (!autoSet) {
-        if (setLength.value === "relay") showRelayMessage(status.textContent);
+        if (usesRelay()) showRelayMessage(status.textContent);
         lockMixControls(false);
         autoButton.textContent = "Auto DJ";
         autoButton.title = "Start the selected Auto DJ mode";

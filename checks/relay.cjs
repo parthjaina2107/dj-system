@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 async function render(stopAt) {
   const rate = 24000;
   const decks = [...document.querySelectorAll(".deck")];
+  const custom = stopAt === 5;
   const active = stopAt ? decks : decks.slice(1);
   const button = document.querySelector("#auto-dj");
   let context, separated = 0, sources = 0;
@@ -40,12 +41,12 @@ async function render(stopAt) {
   window.musicSources = {
     async separate([samples]) {
       separated++;
-      const part = () => [new Float32Array(samples.length).fill(0.05)];
-      return { vocals: part(), bass: part(), drums: part() };
+      const part = owner => [new Float32Array(samples.length).fill(custom && separated !== owner ? 0 : 0.05)];
+      return { vocals: part(1), bass: part(3), drums: part(2) };
     }
   };
   const mode = document.querySelector("#set-length");
-  mode.value = "relay";
+  mode.value = custom ? "remix" : "relay";
   mode.dispatchEvent(new Event("change"));
   for (const deck of active) {
     const dataTransfer = new DataTransfer();
@@ -60,9 +61,26 @@ async function render(stopAt) {
   if (sources || separated) throw new Error("Started without a click");
   button.click();
   await waitFor(() => button.getAttribute("aria-pressed") === "true");
+  const switchPause = custom && context.suspend(1);
+  const restore = custom && context.suspend(3);
   const pause = stopAt && context.suspend(stopAt);
   const output = context.startRendering();
   let cut;
+  if (custom) {
+    await switchPause;
+    for (const select of document.querySelectorAll("#remix select")) {
+      select.value = "1";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      select.value = "-1";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await OfflineAudioContext.prototype.resume.call(context);
+    await restore;
+    const vocals = document.querySelector('[data-route="vocals"]');
+    vocals.value = "0";
+    vocals.dispatchEvent(new Event("change", { bubbles: true }));
+    await OfflineAudioContext.prototype.resume.call(context);
+  }
   if (pause) {
     await pause;
     cut = Math.round(context.currentTime * rate);
@@ -73,6 +91,7 @@ async function render(stopAt) {
   await waitFor(() => !mode.disabled);
   const peak = (start, end) => pcm.subarray(start, end).reduce((max, value) => Math.max(max, Math.abs(value)), 0);
   return {
+    restored: peak(4.25 * rate, 4.9 * rate), before: peak(1.9 * rate, 2 * rate), after: peak(2.25 * rate, 2.9 * rate),
     separated, sources, playing: peak(rate, 2 * rate),
     spike: cut && peak(cut, cut + 480) / peak(cut - 480, cut),
     tail: peak((cut || 48 * rate) + rate / 10),
@@ -83,7 +102,7 @@ async function render(stopAt) {
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
-  for (const stopAt of [2.5, 15.4, 0]) {
+  for (const stopAt of [5, 2.5, 15.4, 0]) {
     await win.loadFile(path.join(__dirname, "..", "index.html"));
     const result = await win.webContents.executeJavaScript("(" + render.toString() + ")(" + stopAt + ")");
     console.log(result);
@@ -91,6 +110,12 @@ app.whenReady().then(async () => {
     assert.equal(result.sources, result.separated * 4);
     assert.ok(result.playing > 0.01);
     assert.equal(result.tail, 0);
+    if (stopAt === 5) {
+      // Deck trims default to 90, 82 and 65 percent.
+      assert.ok(Math.abs(result.restored - result.before * 90 / 237) < 0.0001);
+      assert.ok(result.before > 0.01);
+      assert.ok(result.after < 0.00001);
+    }
     if (stopAt) assert.ok(result.spike <= 1.01, "Output rose when stopping");
     assert.match(result.status, stopAt ? /stopped/ : /finished/);
   }

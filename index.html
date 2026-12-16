@@ -72,6 +72,7 @@
           <option value="smart">Phrase mashup</option>
           <option value="stems">AI vocal mix</option>
           <option value="relay">Stem relay</option>
+          <option value="remix">Custom remix</option>
           <option value="mashup">Mashup · layers</option>
           <option value="30">Quick set · 30s</option>
           <option value="60">1 min per deck</option>
@@ -91,6 +92,12 @@
     </section>
 
     <section id="relay-monitor" aria-label="Stem relay" hidden>
+      <div id="remix" hidden>
+        <label>Vocals <select data-route="vocals"><option value="0" selected>A</option><option value="1">B</option><option value="2">C</option><option value="-1">Off</option></select></label>
+        <label>Drums <select data-route="drums"><option value="0">A</option><option value="1" selected>B</option><option value="2">C</option><option value="-1">Off</option></select></label>
+        <label>Bass <select data-route="bass"><option value="0">A</option><option value="1">B</option><option value="2" selected>C</option><option value="-1">Off</option></select></label>
+        <label>Other <select data-route="other"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="-1" selected>Off</option></select></label>
+      </div>
       <div id="relay-message"></div>
       <div id="relay-live" hidden>
         <span>Vocals <b id="relay-vocals"></b></span>
