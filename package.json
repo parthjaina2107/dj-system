@@ -12,7 +12,8 @@
     "test:relay": "electron checks/relay.cjs",
     "test:cache": "electron checks/cache.cjs",
     "build": "electron-builder --win portable --x64",
-    "test:stems": "electron checks/stem-switch.cjs"
+    "test:stems": "electron checks/stem-switch.cjs",
+    "test:visuals": "electron checks/visuals.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",

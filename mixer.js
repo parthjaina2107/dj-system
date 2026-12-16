@@ -783,7 +783,7 @@
     renderPosition() {
       const position = this.previewPosition ?? this.positionAt(audio?.context.currentTime);
       this.disc.render(position);
-      this.drawDetail(position);
+      if (!document.fullscreenElement) this.drawDetail(position);
       this.ui.waveform.style.setProperty("--position", `${this.duration ? position * 100 / this.duration : 0}%`);
       if (this.previewPosition === null) this.ui.seek.value = position;
       const display = formatTime(position);
@@ -1109,11 +1109,14 @@
       }
     }
     const peak = audio ? renderOutput() : 0;
+    if (document.fullscreenElement) refreshLineup();
+    if (audio && stage.clockOffset === undefined) stage.clockOffset = timestamp - audio.context.currentTime * 1000;
+    const clock = audio ? stage.clockOffset + audio.context.currentTime * 1000 : timestamp;
     if (peak > 0.003) {
       audio.analyser.getByteFrequencyData(audio.spectrum);
-      stage.draw(timestamp, audio.spectrum, audio.hzPerBin, peak);
+      stage.draw(clock, audio.spectrum, audio.hzPerBin, peak);
     } else {
-      stage.draw(timestamp, null, 0, 0);
+      stage.draw(clock, null, 0, 0);
     }
     requestAnimationFrame(renderFrame);
   }
@@ -1534,6 +1537,59 @@
       }
       updateMixButton();
     }
+  });
+
+  const theme = document.querySelector("#theme");
+  const expand = document.querySelector("#expand-stage");
+  const lineup = document.querySelector("#stage-lineup");
+  const rows = decks.map(deck => {
+    const button = document.createElement("button");
+    button.innerHTML = '<i class="cover"></i><strong></strong><span></span><small></small>';
+    button.firstChild.classList.add(({ A: "portrait", B: "night", C: "sunset" })[deck.letter]);
+    button.querySelector("strong").textContent = deck.letter;
+    button.addEventListener("click", () => deck.ui.play.click());
+    lineup.append(button);
+    return { button, title: button.querySelector("span"), time: button.querySelector("small") };
+  });
+  function refreshLineup() {
+    decks.forEach((deck, i) => {
+      const row = rows[i];
+      const { button, title, time } = row;
+      if (row.track !== deck.track) {
+        row.track = deck.track;
+        setCover(button.firstChild, deck.track);
+        title.textContent = deck.track?.title || "No track loaded";
+      }
+      const disabled = !deck.track || !!autoSet || !!startingSet;
+      if (button.disabled !== disabled) button.disabled = disabled;
+      const label = deck.track ? (deck.audible ? "Playing · " : "Paused · ") + deck.ui.time.textContent : "";
+      if (time.textContent !== label) time.textContent = label;
+      if (button.dataset.live !== String(deck.audible)) button.dataset.live = deck.audible;
+    });
+  }
+  try {
+    const saved = localStorage.getItem("theme");
+    if (Array.from(theme.options).some(o => o.value === saved)) theme.value = saved;
+  } catch {}
+  document.documentElement.dataset.theme = theme.value;
+  theme.addEventListener("change", () => {
+    document.documentElement.dataset.theme = theme.value;
+    try { localStorage.setItem("theme", theme.value); } catch {}
+  });
+  expand.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await stageElement.requestFullscreen();
+    } catch { status.textContent = "Fullscreen unavailable. Try again from the mixer."; }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    expand.textContent = document.fullscreenElement ? "↙ Exit stage" : "⛶ Stage";
+    stage.resize();
+    if (document.fullscreenElement) refreshLineup();
+    else rows.forEach(row => { row.track = undefined; });
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && document.fullscreenElement) document.exitFullscreen();
   });
 
   crossfade.addEventListener("input", updateCrossfade);

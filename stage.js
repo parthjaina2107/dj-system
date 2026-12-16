@@ -30,6 +30,8 @@ class MixStage {
     this.pulse = 0;
     this.lastHit = -1;
     this.ripples = [];
+    this.particleCount = 92;
+    this.budget = 0;
     this.pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
     this.dirty = true;
     this.stars = Array.from({ length: 92 }, (_, index) => {
@@ -106,6 +108,15 @@ class MixStage {
     const still = this.motion.matches;
     if (still && !this.dirty) return;
     const time = still ? 2.5 : timestamp / 1000;
+    // Shed decorative work before affecting waveforms or transport updates.
+    if (this.lastFrame !== undefined && !still) {
+      const delta = time - this.lastFrame;
+      this.budget = delta > 0.026 ? Math.min(0, this.budget) - 1 : Math.max(0, this.budget) + 1;
+      if (this.budget <= -6 || this.budget >= 90) {
+        this.particleCount = Math.max(12, Math.min(92, this.particleCount + (this.budget < 0 ? -20 : 8)));
+        this.budget = 0;
+      }
+    }
     const elapsed = this.lastFrame === undefined ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.lastFrame));
     this.lastFrame = time;
     this.dirty = false;
@@ -122,6 +133,23 @@ class MixStage {
     if (this.scene === "orbit") this.drawOrbit(time);
     else this.drawAurora(time);
     this.drawRipples(time);
+    const ctx = this.context;
+    ctx.save();
+    ctx.translate(this.width * (this.scene === "orbit" ? 0.68 : 0.75), this.height * 0.48);
+    ctx.globalCompositeOperation = "lighter";
+    for (const hit of this.ripples) {
+      const age = (time - hit.start) / 0.76;
+      ctx.globalAlpha = hit.strength * (1 - age) ** 2;
+      for (let i = 0; i < this.particleCount / 2; i++) {
+        const star = this.stars[i];
+        const angle = i * 2.4 + hit.start;
+        const radius = (0.06 + Math.sqrt(age) * (0.3 + star.x)) * Math.min(this.height, this.width * 0.55);
+        const size = star.size * (2.5 - age);
+        ctx.fillStyle = i % 2 ? "#7affef" : "#ff9ada";
+        ctx.fillRect(Math.cos(angle) * radius, Math.sin(angle) * radius * 0.62, size, size);
+      }
+    }
+    ctx.restore();
   }
 
   glow(x, y, radius, rgb, opacity) {
@@ -143,7 +171,8 @@ class MixStage {
     this.glow(w * 0.53, h * 0.15, h * 1.25, "189, 90, 235", 0.14 + this.mids * 0.23);
 
     ctx.fillStyle = "#cdbbff";
-    for (const star of this.stars) {
+    for (let index = 0; index < this.particleCount; index++) {
+      const star = this.stars[index];
       const drift = Math.sin(time * 0.37 + star.phase) * 10 + this.pointer.x * 15;
       const x = w * (0.22 + star.x * 0.79) + drift;
       const y = h * star.y + Math.cos(time * 0.29 + star.phase) * 6;

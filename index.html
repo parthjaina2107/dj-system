@@ -60,12 +60,22 @@
           <div class="stage-status"><span aria-hidden="true"></span><span id="stage-status-label">Standby</span></div>
           <h2 id="stage-heading">Mix room</h2>
         </div>
+        <div class="stage-tools">
+        <select id="theme" aria-label="Visual theme">
+          <option value="aurora">Aurora</option>
+          <option value="cyber">Cyberpunk</option>
+          <option value="midnight">Midnight</option>
+          <option value="glass">Neon Glass</option>
+        </select>
         <fieldset class="scene-switch" aria-label="Background animation">
           <span class="scene-thumb" aria-hidden="true"></span>
-          <label><input class="sr-only" type="radio" name="scene" value="aurora" checked><span>Aurora</span></label>
+          <label><input class="sr-only" type="radio" name="scene" value="aurora" checked><span>Waves</span></label>
           <label><input class="sr-only" type="radio" name="scene" value="orbit"><span>Orbit</span></label>
         </fieldset>
+        <button type="button" id="expand-stage">⛶ Stage</button>
+        </div>
       </div>
+      <div id="stage-lineup" aria-label="Deck playback"></div>
       <div class="stage-controls">
         <button id="auto-dj" type="button" aria-pressed="false" title="Load at least two decks to play an automatic set" disabled>Auto DJ</button>
         <select id="set-length" aria-label="Auto DJ mode">
