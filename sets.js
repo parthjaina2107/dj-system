@@ -1,5 +1,29 @@
 "use strict";
 
+// Compare the target playback tempo with the candidate's saved tempo.
+function nextTrack(reference, candidates, clash) {
+  const tempo = item => item.bpm * (1 + Number(item.controls?.[4] || 0) / 100);
+  const target = tempo(reference);
+  if (!target) return null;
+  let best = null;
+  for (const item of candidates) {
+    const bpm = tempo(item);
+    if (!bpm || item.energy === 0) continue;
+    const gap = Math.abs(bpm / target - 1);
+    if (gap > 0.12) continue;
+    const harmony = !reference.key || !item.key ? "Unknown key" :
+      clash(reference.key, item.key) ? "Key clash" : "Compatible key";
+    const energy = reference.energy == null || item.energy == null ? null :
+      (item.energy - reference.energy) / Math.max(reference.energy, item.energy, 0.001);
+    const score = gap * 6 + (harmony === "Key clash" ? 0.6 : harmony === "Unknown key" ? 0.2 : 0) +
+      (energy == null ? 0.25 : Math.abs(energy) * 0.5);
+    if (!best || score < best.score) best = {item, bpm, score, harmony, energy};
+  }
+  return best;
+}
+
+if (typeof module !== "undefined") module.exports = { nextTrack };
+
 function installSets(decks, picker, busy) {
   const $ = id => document.getElementById(id);
   const api = (...args) => window.musicSources.sets(...args);
@@ -63,7 +87,38 @@ function installSets(decks, picker, busy) {
       div.append(button);
     };
   }
+  let generation = 0;
+  async function recommend() {
+    const token = ++generation;
+    const box = $("next-pick");
+    box.replaceChildren();
+    const current = decks.find(d => d.audible) || decks.find(d => d.track);
+    if (!current || current.worker) {
+      box.textContent = current ? "Analyzing the mix…" : "Load a track for next-song suggestions.";
+      return;
+    }
+    const anchor = snapshot(current);
+    const others = decks.filter(d => d !== current && d.track && !d.voice && !d.worker);
+    const local = favorites.filter(f => f.ref && !decks.some(d => same(d.track, f)));
+    const flags = local.length ? await api("available", local.map(f => f.ref)) : [];
+    if (generation !== token) return;
+    const paused = others.map(snapshot);
+    const pick = nextTrack(anchor, paused.concat(local.filter((f,i) => flags?.[i])), keysClash);
+    if (!pick) {
+      box.textContent = "No close tempo match on paused decks or in local favorites.";
+      return;
+    }
+    const {item,bpm,harmony,energy} = pick;
+    const feel = energy === null ? "Energy unknown" : Math.abs(energy) < 0.15 ? "Similar energy" :
+      energy > 0 ? "Higher energy" : "Lower energy";
+    const ready = others[paused.indexOf(item)];
+    const add = row(box, "Next after " + current.letter + " · " + item.title +
+      (ready ? " on " + ready.letter : "") + " · " + Math.round(bpm) + " BPM · " + harmony + " · " + feel);
+    const empty = decks.find(d => !d.track && !missing.has(d));
+    if (empty && !ready) add("Load " + empty.letter, () => load(empty, item));
+  }
   function render() {
+    recommend().catch(() => { $("next-pick").textContent = "Suggestions unavailable."; });
     const list = $("sets-decks"), saved = $("sets-favorites");
     list.replaceChildren();
     saved.replaceChildren();
@@ -113,6 +168,7 @@ function installSets(decks, picker, busy) {
       note.textContent = "Relinked. Save set to remember the new location.";
     });
   };
+  dialog.addEventListener("analysis-ready", () => { if (dialog.open && !locked) render(); });
   $("sets-button").onclick = () => {
     if (busy()) {
       $("status").textContent = "Finish Auto DJ, track loading or stem preparation before opening Sets.";

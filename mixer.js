@@ -446,6 +446,7 @@
         track.analysis = analysis;
         this.ui.key.options[0].text = analysis?.key ? `Auto · ${keyName(analysis.key)}` : "Auto · Unknown";
         track.beat = analysis?.beat ?? null;
+        document.getElementById("sets-dialog").dispatchEvent(new Event("analysis-ready"));
         this.choosePhrases();
         this.drawWaveform();
         updateStageBpm();

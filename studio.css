@@ -381,6 +381,8 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #sets-dialog option { background:#242340; }
 #sets-dialog button:hover { background:#ffffff38; }
 #sets-dialog #sets-save { background:#7354cd; }
+#next-pick { padding:12px; background:#65efd115; border:1px solid #65efd14a; border-radius:12px; color:#b6fff0; line-height:1.55; font-size:13px; }
+#next-pick > div { display:flex; gap:10px; align-items:center; }
 #sets-dialog h3 { margin:18px 0 12px; }
 #sets-dialog p { color:#b0f9e9; margin:14px 0; font-size:13px; }
 #sets-dialog :is(#sets-decks,#sets-favorites) { font-size:14px; }

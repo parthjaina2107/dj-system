@@ -58,7 +58,7 @@ function setStore(folder) {
   async function available(ids) {
     return Promise.all(ids.map(async id => {
       const source = refs.get(id);
-      if (source?.kind === "online") return true;
+      if (source?.kind === "online") return false;
       if (!source?.filename) return false;
       return fs.stat(source.filename).then(s => s.isFile(), () => false);
     }));

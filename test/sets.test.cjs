@@ -31,3 +31,13 @@ test("interrupted save, backup recovery, moved audio and relink", async t => {
   await fresh.save(1,saved);
   assert.equal((await fresh.audio((await fresh.open(1)).decks[0].ref)).bytes.toString(),"audio");
 });
+
+test("recommend compatible tempo, harmonic key and similar energy", () => {
+  const {nextTrack} = require("../sets.js");
+  const {keysClash} = require("../mashup.js");
+  const a = { bpm:120, energy:0.19, key:{root:0} };
+  const fit = { bpm:121, energy:0.2, key:{root:7} };
+  const options = [{...a, key:{root:1}}, {...a, energy:0.06}, {...a, bpm:130},fit];
+  assert.equal(nextTrack(a,options,keysClash).item, fit);
+  assert.equal(nextTrack(a,[{...a,bpm:154},{...a,energy:0}],keysClash),null);
+});
