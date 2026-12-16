@@ -1,6 +1,6 @@
 {
   "name": "dj-system",
-  "version": "0.6.0-alpha.4",
+  "version": "0.6.0-beta.1",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",

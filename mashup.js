@@ -337,4 +337,45 @@ function pickPhrases(analysis, bpm, duration) {
   return picks;
 }
 
-if (typeof module !== "undefined") module.exports = { planMashup, planVocals, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };
+// Use the strongest available source if a loop lacks a usable part.
+function planRelay(plan, energies, keys = []) {
+  const beat = plan.bar / 4;
+  const count = plan.parts.length;
+  const owners = (key, floor) => plan.boundaries.map((time, section) => {
+    const levels = energies.map((e, i) => plan.parts[i].start <= time ? e[key] : 0);
+    const max = Math.max(...levels);
+    if (max < floor) return -1;
+    const preferred = section % count;
+    return levels[preferred] >= Math.max(floor, max * 0.28) ? preferred : levels.indexOf(max);
+  });
+  const vocals = owners("vocals", 0.006);
+  const bass = owners("bass", 0.003);
+  const drums = owners("drums", 0.003);
+  plan.relay = { vocals, bass, drums };
+  plan.leads = vocals.map((v, i) => v < 0 ? i % count : v);
+  for (const [i, part] of plan.parts.entries()) {
+    const curves = { vocals: [], bass: [], drums: [], other: [] };
+    const move = (key, time, duration, value) => {
+      const curve = curves[key];
+      curve.push([time, curve.at(-1)?.[1] ?? 0], [time + duration, value]);
+    };
+    plan.boundaries.forEach((time, section) => {
+      const at = section ? time : part.start;
+      const lead = plan.leads[section] === i;
+      const ramp = beat * plan.rampBeats;
+      move("vocals", at, Math.min(0.12, ramp), vocals[section] === i ? 1 : 0);
+      const clash = keysClash(keys[i], keys[plan.leads[section]]);
+      move("other", at, ramp, lead ? 0.9 : clash ? 0.15 : 0.32);
+      // Cross the drums before the vocals, then leave room for the downbeat.
+      const drumAt = section ? time - plan.bar : at;
+      move("drums", drumAt, section ? plan.bar : ramp, drums[section] === i ? 1 : 0.14);
+      if (section) move("bass", time - beat, beat * 0.8, 0);
+      move("bass", at, 0.025, bass[section] === i ? 1 : 0);
+    });
+    part.phrases[0].curves = curves;
+    part.changes = [{ time: part.start, gain: 0.88, bass: 0, mid: 0 }];
+  }
+  return plan;
+}
+
+if (typeof module !== "undefined") module.exports = { planMashup, planVocals, planRelay, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };

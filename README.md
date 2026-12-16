@@ -16,6 +16,14 @@ npm start
 
 Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`. The build also runs the model setup automatically. Setup downloads pinned SCNet and SCNet-large weights and verifies both SHA-256 hashes. The portable app includes both models.
 
+## Stem relay (0.6 beta)
+
+Load two or three compatible tracks. Select **Stem relay**, choose an energy preset and click **Auto DJ**. Playback starts after the selected loops are ready. **Cancel** interrupts preparation. **Stop Auto DJ** silences all parts and restores manual control.
+
+The mixer separates one loop per deck locally or reuses previously prepared stems. All four parts stretch together to preserve their timing. The lead rotates through the loaded decks over 24 bars, returning to the first deck for the last section of a two-deck set. Drums blend during the preceding bar. Bass fades out during the last beat and returns on the downbeat. Watch the status line for the current vocal, main drum and bass decks.
+
+The mixer estimates each part’s strength over the selected loop. It can keep a stronger source when the intended deck has little activity. A dash means no dominant source was detected. This estimate cannot tell whether a vocal phrase is complete. Use **Set beat** to pick a better starting point. Manual stem faders remain independent of automatic playback.
+
 ## Manual stems (0.6 preview)
 
 1. Load a mono or stereo recording on any deck. Expand **Stems** below the channel level and choose **Fast** (default) or **High detail** (slower, larger model with more overlap). Click **Separate track**. Preparation does not start playback. You can continue manual mixing or cancel while it runs.

@@ -7,7 +7,7 @@
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
   const setLength = document.querySelector("#set-length");
-  const usesPhrases = () => ["smart", "stems"].includes(setLength.value);
+  const usesPhrases = () => ["smart", "stems", "relay"].includes(setLength.value);
   const energy = document.querySelector("#mix-energy");
   let autoSet = null;
   let startingSet = null;
@@ -554,6 +554,23 @@
       if (manual) {
         voice.dry = context.createGain();
         source.connect(voice.dry).connect(envelope);
+      } else if (phrase?.curves) {
+        const origin = when - phrase.start;
+        for (const [key, points] of Object.entries(phrase.curves)) {
+          const node = key === "vocals" ? source : context.createBufferSource();
+          if (node !== source) {
+            node.buffer = phrase.layers[key];
+            node.loop = true;
+            sources.push(node);
+          }
+          const level = context.createGain();
+          level.gain.value = 0;
+          points.forEach(([time, value], i) => {
+            if (i % 2) level.gain.linearRampToValueAtTime(value, origin + time);
+            else level.gain.setValueAtTime(value, origin + time);
+          });
+          node.connect(level).connect(envelope);
+        }
       } else source.connect(envelope);
       source.onended = () => {
         for (const node of sources) node.disconnect();
@@ -574,12 +591,14 @@
       this.position = clamp(position, 0, lastSample);
       this.startedAt = when;
       this.voice = voice;
-      source.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+      for (const node of sources) {
+        node.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+      }
       if (manual && this.track.stems) this.attachStems(when, this.position);
       if (phrase) {
         envelope.gain.setValueAtTime(1, stopTime - 0.006);
         envelope.gain.linearRampToValueAtTime(0, stopTime);
-        source.stop(stopTime);
+        for (const node of sources) node.stop(stopTime);
       } else if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
       this.renderTransport();
     }
@@ -888,11 +907,16 @@
           const seconds = Math.ceil((plan.boundaries[section + 1] ?? plan.end) - elapsed);
           const change = nextLead == null ? "Final phrase" : `Bass to ${autoSet[nextLead].deck.letter} in ${seconds}s`;
           const left = Math.max(0, Math.ceil(plan.end - elapsed));
-          const softened = autoSet.filter((item, i) => item.deck.audible && plan.parts[i].changes[section].clash)
+          const softened = autoSet.filter((item, i) => item.deck.audible && plan.parts[i].changes[section]?.clash)
             .map(item => item.deck.letter);
           const harmony = softened.length ? ` · Key clash reduced on ${softened.join(" + ")}` : "";
           const mode = plan.echoes ? "AI vocal mix" : "Auto DJ";
-          const summary = `${mode} · Lead ${lead} · ${change} · ${left}s left${harmony}`;
+          let summary = `${mode} · Lead ${lead} · ${change} · ${left}s left${harmony}`;
+          if (plan.relay) {
+            const owner = key => autoSet[plan.relay[key][section]]?.deck.letter ?? "—";
+            const transition = nextLead == null ? "Final phrase" : seconds <= plan.bar ? "Drum transition" : `Drop in ${seconds}s`;
+            summary = `Vocals ${owner("vocals")} · Drums ${owner("drums")} · Bass ${owner("bass")} · ${transition}`;
+          }
           if (status.textContent !== summary) status.textContent = summary;
         }
       }
@@ -993,12 +1017,32 @@
     })), smart, energy.value);
   }
 
-  async function preparePhrases(plan, loaded, signal) {
+  async function relayChannels(track, start, length, signal) {
+    const { buffer } = track;
+    const { numberOfChannels, sampleRate } = buffer;
+    const slice = (source, from, to) => Array.from({ length: numberOfChannels }, (_, i) =>
+      source.getChannelData(i).slice(from, to));
+    const keys = Object.keys(stemNames);
+    if (track.stems) return keys.flatMap(key => slice(track.stems[key], start, start + length));
+    const input = audio.context.createBuffer(numberOfChannels, length, sampleRate);
+    slice(buffer, start, start + length).forEach((samples, i) => input.copyToChannel(samples, i));
+    const layers = {};
+    for (const key of keys) layers[key] = audio.context.createBuffer(numberOfChannels, length, sampleRate);
+    for (const chunk of stemWindows(length, sampleRate)) {
+      const result = await window.musicSources.separate(slice(input, chunk.start, chunk.end), sampleRate, false);
+      signal.throwIfAborted();
+      if (!result) throw new Error("Stem separation failed");
+      writeStemWindow(input, layers, result, chunk);
+    }
+    return keys.flatMap(key => slice(layers[key], 0, length));
+  }
+
+  async function preparePhrases(plan, loaded, signal, relay = false) {
     let worker;
     const cancelStems = () => window.musicSources.cancelStems();
     const total = plan.parts.reduce((count, part) => count + part.phrases.filter(p => p.backing).length, 0);
     let current = 0;
-    if (total) signal.addEventListener("abort", cancelStems, { once: true });
+    if (total || relay) signal.addEventListener("abort", cancelStems, { once: true });
     try {
       for (const [index, part] of plan.parts.entries()) {
         const track = loaded[index].track;
@@ -1008,16 +1052,18 @@
         let backingLoop;
         for (const phrase of part.phrases) {
           signal.throwIfAborted();
-          if (part.rate === 1 && !phrase.backing) continue;
+          if (!relay && part.rate === 1 && !phrase.backing) continue;
           if (phrase.backing) current++;
           const start = Math.min(buffer.length - 1, Math.round(phrase.offset * sampleRate));
-          const length = Math.max(1, Math.round(phrase.length * sampleRate));
-          const key = `${start}/${length}/${part.rate}/${phrase.backing ? "backing" : "full"}`;
+          const length = Math.min(buffer.length - start, Math.max(1, Math.round(phrase.length * sampleRate)));
+          const key = `${start}/${length}/${part.rate}/${relay ? "relay" : phrase.backing ? "backing" : "full"}`;
           const cached = track.prepared?.get(key);
           if (cached) prepared.set(key, cached);
           if (!prepared.has(key)) {
-            let channels = Array.from({ length: numberOfChannels }, (_, channel) =>
+            if (relay) status.textContent = `Stem relay · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
+            let channels = relay ? await relayChannels(track, start, length, signal) : Array.from({ length: numberOfChannels }, (_, channel) =>
               buffer.getChannelData(channel).slice(start, start + length));
+            signal.throwIfAborted();
             if (phrase.backing && track.stems) {
               channels.forEach((samples, i) => {
                 const vocals = track.stems.vocals.getChannelData(i);
@@ -1045,11 +1091,30 @@
               worker.postMessage({ channels, sampleRate, rate: part.rate }, channels.map(channel => channel.buffer));
             });
             signal.throwIfAborted();
-            const rendered = audio.context.createBuffer(numberOfChannels, output[0].length, sampleRate);
-            output.forEach((samples, channel) => rendered.copyToChannel(samples, channel));
-            prepared.set(key, rendered);
+            // Fade the loop edges together across all four parts without
+            // shortening the loop or moving its downbeat.
+            if (relay) {
+              const fade = Math.min(Math.round(sampleRate * 0.002), Math.floor(output[0].length / 2));
+              for (const samples of output) {
+                for (let i = 0; i < fade; i++) {
+                  const gain = 0.5 - 0.5 * Math.cos(Math.PI * i / fade);
+                  samples[i] *= gain;
+                  samples[samples.length - 1 - i] *= gain;
+                }
+              }
+            }
+            const render = offset => {
+              const rendered = audio.context.createBuffer(numberOfChannels, output[0].length, sampleRate);
+              for (let i = 0; i < numberOfChannels; i++) rendered.copyToChannel(output[offset + i], i);
+              return rendered;
+            };
+            prepared.set(key, relay ? Object.fromEntries(Object.keys(stemNames).map((name, i) =>
+              [name, render(i * numberOfChannels)])) : render(0));
           }
-          phrase.rendered = prepared.get(key);
+          if (relay) {
+            phrase.layers = prepared.get(key);
+            phrase.rendered = phrase.layers.vocals;
+          } else phrase.rendered = prepared.get(key);
         }
         // Reuse the most recent set only. Replacing a track releases its loops.
         track.prepared = prepared;
@@ -1103,7 +1168,7 @@
         const stop = phrases[i + 1]?.start ?? plan.end;
         deck.startVoice(when + phrase.start, phrase.offset + (phrase.phase ?? 0), deck.duration, phrase, when + stop);
         const { source, envelope, start: startedAt } = deck.voice;
-        segments.push({ source, envelope, start: startedAt });
+        segments.push({ source, sources: deck.voice.sources, envelope, start: startedAt });
         deck.voice.segments = segments;
       }
       deck.startedAt = when + start;
@@ -1155,14 +1220,30 @@
         return;
       }
       const stems = setLength.value === "stems";
+      const relay = setLength.value === "relay";
+      if (relay) for (const part of plan.parts) part.phrases.length = 1;
       if (stems) planVocals(plan);
-      if (stems || (usesPhrases() && plan.parts.some(part => part.rate !== 1))) {
+      if (relay || stems || (usesPhrases() && plan.parts.some(part => part.rate !== 1))) {
         status.textContent = "Matching tempos while preserving pitch…";
         try {
-          await preparePhrases(plan, loaded, signal);
+          await preparePhrases(plan, loaded, signal, relay);
+          if (relay) {
+            const levels = plan.parts.map(part => Object.fromEntries(Object.entries(part.phrases[0].layers).map(([key, layer]) => {
+              let sum = 0, count = 0;
+              for (let c = 0; c < layer.numberOfChannels; c++) {
+                const samples = layer.getChannelData(c);
+                for (let i = 0; i < samples.length; i += 8) {
+                  sum += samples[i] ** 2;
+                  count++;
+                }
+              }
+              return [key, Math.sqrt(sum / count)];
+            })));
+            planRelay(plan, levels, loaded.map(deck => deck.musicalKey));
+          }
         } catch {
-          if (!signal.aborted) status.textContent = stems
-            ? "Couldn’t prepare AI vocals. Try a stereo track or choose Phrase mashup."
+          if (!signal.aborted) status.textContent = relay || stems
+            ? "Couldn’t separate the audio. Try a stereo track or choose Phrase mashup."
             : "Couldn’t preserve pitch. Retry or choose Mashup · layers.";
           return;
         }
@@ -1222,9 +1303,11 @@
   }
 
   setLength.addEventListener("change", () => {
-    if (setLength.value === "stems") {
+    if (setLength.value === "relay") {
+      status.textContent = "Stem relay · Auto DJ trades vocals, blends drums and drops the bass. Local processing may take a minute.";
+    } else if (setLength.value === "stems") {
       status.textContent = "AI vocal mix · Local processing may take a minute. Click Auto DJ to start.";
-    } else if (status.textContent.startsWith("AI vocal mix · Local")) {
+    } else if (status.textContent.startsWith("AI vocal mix · Local") || status.textContent.startsWith("Stem relay ·")) {
       status.textContent = "Choose a set and click Auto DJ to start.";
     }
     refreshPhrases();
