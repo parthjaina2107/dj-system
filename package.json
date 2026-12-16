@@ -9,6 +9,7 @@
     "model": "node prepare-model.cjs",
     "start": "electron .",
     "test": "node --test",
+    "test:relay": "electron checks/relay.cjs",
     "build": "electron-builder --win portable --x64",
     "test:stems": "electron checks/stem-switch.cjs"
   },

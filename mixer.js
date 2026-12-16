@@ -613,7 +613,7 @@
       const voices = this.voice.segments || [this.voice];
       this.voice = null;
       for (const { source, sources = [source], envelope, start } of voices) {
-        envelope.gain.cancelScheduledValues(when);
+        envelope.gain.cancelAndHoldAtTime(when);
         if (start >= when) {
           envelope.gain.setValueAtTime(0, when);
           for (const node of sources) node.stop(when);
@@ -1014,12 +1014,14 @@
     const now = audio.context.currentTime;
     for (const { deck, originalRate } of set) {
       deck.pause(now);
-      deck.channel.fader.gain.cancelScheduledValues(now);
-      deck.channel.fader.gain.setValueAtTime(1, now);
+      // Hold the automated level while the sources fade out. Jumping to
+      // unity here would briefly amplify the last samples of every deck.
+      deck.channel.fader.gain.cancelAndHoldAtTime(now);
+      if (deck === decks[2]) deck.setChannelGain("fader", 1);
       if (set.mashup) {
         for (const band of ["low", "mid"]) {
-          deck.channel[band].gain.cancelScheduledValues(now);
-          deck.channel[band].gain.setValueAtTime(deck.ui[band].valueAsNumber, now);
+          deck.channel[band].gain.cancelAndHoldAtTime(now);
+          deck.setChannelGain(band, deck.ui[band].valueAsNumber);
         }
         deck.renderPosition();
       }
