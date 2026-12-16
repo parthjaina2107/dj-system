@@ -1,8 +1,16 @@
-# DJ System 0.7.0
+# DJ System 0.8.0
 
-DJ System is a Windows desktop mixer with three decks. Aurora and Orbit animate to the mix, with ripples on bass hits.
+DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
-The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. The illustrations identify the decks and genres and are independent of the recordings.
+The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Performance visuals
+
+Choose **Aurora**, **Cyberpunk**, **Midnight** or **Neon Glass**. The mixer remembers the theme on this PC. Click **Stage** to expand the visuals, control playback and watch all three decks. Use **Exit stage** or Escape to return. During Auto DJ, stop the set to regain individual deck controls.
+
+After analysis, the upper waveform scrolls around a fixed playhead. Pink shows dominant bass, cyan shows mids and gold shows highs. Tick marks follow the beat grid. CUE marks your cue and DROP marks the estimated bass drop when available. Seek with the lower full-track overview. Reduced motion keeps the overview and disables scrolling and particle animation. When rendering slows the stage reduces particle count.
+
+Run `npm run test:visuals` to exercise the 820 × 620 mixer and fullscreen with three synthesized tracks. The test samples the master signal during theme changes with speaker output muted.
 
 ## Run locally
 
