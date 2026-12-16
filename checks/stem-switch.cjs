@@ -82,10 +82,20 @@ async function render(tone) {
   const pauses = actions.map(([time]) => context.suspend(time));
   const output = context.startRendering();
   const badges = [];
+  let fallback;
+  if (!tone) {
+    const transaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...args) {
+      if (args[1] === "readwrite") throw new DOMException("Full", "QuotaExceededError");
+      return transaction.apply(this, args);
+    };
+    part("remember").click();
+  }
   for (const [index, [, action]] of actions.entries()) {
     await pauses[index];
     action();
     await waitFor(() => part("stemBadge").textContent !== "Preparing");
+    if (!index) fallback = part("stemStatus").textContent;
     badges.push(part("stemBadge").textContent);
     await OfflineAudioContext.prototype.resume.call(context);
   }
@@ -103,15 +113,16 @@ async function render(tone) {
     }
     maxStep = Math.max(maxStep, Math.abs((samples[i] - samples[i - 1]) / unity));
   }
-  return { unity, switchError, maxStep, badges, levels: [0.55, 0.7, 0.85, 1.04, 1.2, 1.75, 1.95].map(t => at(t) / unity) };
+  return { fallback, unity, switchError, maxStep, badges, levels: [0.55, 0.7, 0.85, 1.04, 1.2, 1.75, 1.95].map(t => at(t) / unity) };
 }
 
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
+  const win = new BrowserWindow({ show: false, webPreferences: { partition: "stem-test", backgroundThrottling: false } });
   await win.loadFile(path.join(__dirname, "..", "index.html"));
   const result = await win.webContents.executeJavaScript("(" + render.toString() + ")()");
   console.log("Steady level", result.switchError, "largest step", result.maxStep);
+  assert.match(result.fallback, /Ready in memory/);
   assert.ok(result.unity > 0);
   assert.equal(result.badges[0], "Ready");
   assert.equal(result.badges.at(-1), "AI");

@@ -1,4 +1,4 @@
-# DJ System 0.6.0
+# DJ System 0.7.0
 
 DJ System is a Windows desktop mixer with three decks. Aurora and Orbit animate to the mix, with ripples on bass hits.
 
@@ -16,7 +16,13 @@ npm start
 
 Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`. The build also runs the model setup automatically. Setup downloads pinned SCNet and SCNet-large weights and verifies both SHA-256 hashes. The portable app includes both models.
 
-For audio regression checks, run `npm run test:stems` and `npm run test:relay`. Both render audio offline in Electron. The relay check verifies that loading stays silent, stopping before and during a handoff does not raise the output, and a two-deck set finishes with manual controls restored.
+For audio regression checks, run `npm run test:stems` and `npm run test:relay`. Both render audio offline in Electron, including a simulated disk quota failure and bar-timed remix changes. Run `npm run test:cache` for cache reload, eviction and cleanup. The relay check verifies that loading stays silent, stopping before and during a handoff does not raise the output, and a two-deck set finishes with manual controls restored.
+
+## Custom remix
+
+Load three tracks with compatible tempos. Choose **Custom remix** and click **Auto DJ**. The mixer prepares one loop per deck and starts all three together for 24 bars. The default mix uses vocals from A, drums from B and bass from C. **Other** starts off. Choose A, B, C or Off independently for each part. Changes take effect together on the next available bar with a short fade. Selecting a silent part keeps it silent.
+
+Use **Cancel** during preparation or **Stop Auto DJ** during playback to return to manual controls. For automatic handoffs, use **Stem relay**.
 
 ## Stem relay
 
@@ -38,7 +44,7 @@ On a playing deck the original audio keeps running when separation finishes. Fad
 
 To check switching after a code change, run `npm run test:stems`. This offline Electron test uses a steady level and a 1 kHz tone to detect level jumps and timing shifts during rapid edits. It does not require downloaded weights or an audio device.
 
-The app processes one deck at a time in overlapping 11-second windows with cosine fades. High detail uses at least three seconds of overlap. To change quality, remove the prepared stems and separate again. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). Prepared stems last for the current session. The original files stay untouched. Some sounds may bleed into adjacent parts.
+The app processes one deck at a time in overlapping 11-second windows with cosine fades. High detail uses at least three seconds of overlap. To change quality, remove the prepared stems and separate again. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). By default prepared stems last for the current session. Enable **Remember stems on this PC** before separation to reuse completed windows after cancellation or restart. Load the same audio and separate again at the same quality and sample rate. The cache keeps up to 1 GiB of audio and evicts the oldest windows first. Turning the option off leaves stored data intact. Use **Clear cache** to remove it. Disk errors fall back to memory. The original files stay untouched. Some sounds may bleed into adjacent parts.
 
 Manual stem settings are independent of Auto DJ. Wait for separation to finish or cancel it before starting a set. **AI vocal mix** can reuse a prepared vocal stem even when its manual fader is muted. Ending the set restores manual control.
 
