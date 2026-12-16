@@ -13,6 +13,12 @@ test("stem relay rotates leads and keeps automation ordered across presets", () 
       const input = tracks.slice(0, count);
       const plan = planRelay(planMashup(input, true, preset), input.map(() => full));
       assert.deepEqual(plan.relay.vocals, [0, 1, 2 % count]);
+      for (const [i, part] of plan.parts.entries()) {
+        const phrase = part.phrases[0];
+        const start = plan.boundaries[plan.leads.indexOf(i)];
+        const beat = ((start - part.start) * part.rate + phrase.phase) / phrase.length;
+        assert.ok(Math.abs(beat - Math.round(beat)) < 1e-7);
+      }
       for (const part of plan.parts) {
         const { curves } = part.phrases[0];
         for (const events of Object.values(curves)) {

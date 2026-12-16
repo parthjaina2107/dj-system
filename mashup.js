@@ -354,6 +354,15 @@ function planRelay(plan, energies, keys = []) {
   plan.relay = { vocals, bass, drums };
   plan.leads = vocals.map((v, i) => v < 0 ? i % count : v);
   for (const [i, part] of plan.parts.entries()) {
+    // Backing can enter several bars before the first lead. Start it partway
+    // through its loop so the selected downbeat returns at the vocal handoff.
+    const phrase = part.phrases[0];
+    const firstLead = plan.leads.indexOf(i);
+    if (firstLead >= 0) {
+      const elapsed = (plan.boundaries[firstLead] - part.start) * part.rate;
+      const phase = (phrase.length - elapsed % phrase.length) % phrase.length;
+      phrase.phase = Math.min(phase, phrase.length - phase) < 1e-6 ? 0 : phase;
+    }
     const curves = { vocals: [], bass: [], drums: [], other: [] };
     const move = (key, time, duration, value) => {
       const curve = curves[key];
@@ -372,7 +381,7 @@ function planRelay(plan, energies, keys = []) {
       if (section) move("bass", time - beat, beat * 0.8, 0);
       move("bass", at, 0.025, bass[section] === i ? 1 : 0);
     });
-    part.phrases[0].curves = curves;
+    phrase.curves = curves;
     part.changes = [{ time: part.start, gain: 0.88, bass: 0, mid: 0 }];
   }
   return plan;
