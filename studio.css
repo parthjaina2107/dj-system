@@ -373,3 +373,15 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 .stage canvas,.room-glow { filter:var(--filter,none); }
 :root[data-theme=midnight] .room-glow { display:none; }
 @media (max-width:920px) { .stage-header { flex-wrap:wrap; } .stage-tools { gap:5px; } }
+
+#sets-dialog { width:min(540px,90vw); max-height:80vh; border:1px solid #ffffff52; background:linear-gradient(140deg,#393568,#16152f); color:white; border-radius:22px; padding:24px; }
+#sets-dialog header, #sets-dialog .sets-actions, #sets-decks > div, #sets-favorites > div { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+#sets-dialog :is(h2,span) { margin-right:auto; overflow-wrap:anywhere; }
+#sets-dialog :is(button,select) { background:#ffffff19; color:white; padding:7px 11px; border-radius:10px; white-space:nowrap; }
+#sets-dialog option { background:#242340; }
+#sets-dialog button:hover { background:#ffffff38; }
+#sets-dialog #sets-save { background:#7354cd; }
+#sets-dialog h3 { margin:18px 0 12px; }
+#sets-dialog p { color:#b0f9e9; margin:14px 0; font-size:13px; }
+#sets-dialog :is(#sets-decks,#sets-favorites) { font-size:14px; }
+@media(max-width:900px) { .titlebar-content { gap:5px; padding-inline:8px; } .take-tools button { padding-inline:7px; } }

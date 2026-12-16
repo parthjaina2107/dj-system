@@ -14,6 +14,7 @@ function connectMusicSources(window) {
   let playlist = new Map();
   const isMixer = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
 
+  const sets = require("./sets.cjs").connectSets(window, isMixer);
   require("./recording.cjs").connectRecorder(window, isMixer);
   let processor, requestStems, stemTimer;
   function stopProcessor() {
@@ -83,7 +84,7 @@ function connectMusicSources(window) {
     return entries.map(entry => {
       const id = randomUUID();
       playlist.set(id, entry);
-      return { id, title: entry.title, artist: entry.artist, collection: entry.collection, kind: entry.source?.kind || "match" };
+      return { id, ref: sets.register(entry.source), title: entry.title, artist: entry.artist, collection: entry.collection, kind: entry.source?.kind || "match" };
     });
   });
   handle("music:entry", "Reopen the playlist and try this track again.", (signal, id) => readEntry(playlist.get(id), signal));

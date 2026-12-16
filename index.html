@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="studio.css">
   <script defer src="turntable.js"></script>
   <script defer src="music-picker.js"></script>
+  <script defer src="sets.js"></script>
   <script defer src="recorder.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mashup.js"></script>
@@ -26,6 +27,7 @@
         <h1>DJ System</h1>
       </div>
       <div class="take-tools">
+        <button id="sets-button">Sets</button>
         <button id="record" aria-pressed="false" title="Start or stop master recording">● Rec</button>
         <button id="show-take" hidden>WAV</button>
         <button id="mp3" title="Export latest WAV with FFmpeg" hidden>MP3</button>
@@ -355,5 +357,17 @@
       </details>
     </article>
   </template>
+  <dialog id="sets-dialog" aria-labelledby="sets-title">
+    <header><h2 id="sets-title">My sets</h2><button id="sets-close">Done</button></header>
+    <div class="sets-actions">
+      <select id="sets-slot" aria-label="Saved set"><option value="1">Set 1</option><option value="2">Set 2</option><option value="3">Set 3</option></select>
+      <button id="sets-save">Save set</button><button id="sets-open">Open paused</button>
+    </div>
+    <p id="sets-note" role="status"></p>
+    <div id="sets-decks"></div>
+    <h3>Favorites</h3>
+    <div id="sets-favorites"></div>
+    <input type="file" accept="audio/*" id="sets-relink" hidden>
+  </dialog>
 </body>
 </html>

@@ -2,6 +2,7 @@
 
 async function localAudio(file, match) {
   return {
+    ref: await window.musicSources?.localRef?.(file),
     bytes: await file.arrayBuffer(),
     title: match?.title || file.name.replace(/\.[^.]+$/, "") || file.name,
     subtitle: match ? [match.artist, file.name].filter(Boolean).join(" · ") : "Local track"
@@ -142,7 +143,7 @@ function createMusicPicker(decks) {
     if (track.credits) row.append(action("Credits", () => showCredits(track.credits), "credits"));
     const readTrack = async () => {
       const { bytes } = await sourceResult(window.musicSources.download(track.url));
-      return { bytes, title: track.title, subtitle, credits: track.credits };
+      return { bytes, url: track.url, title: track.title, subtitle, credits: track.credits };
     };
     const targets = document.createElement("div");
     targets.className = "result-decks";
@@ -207,7 +208,9 @@ function createMusicPicker(decks) {
       if (file || entry.kind !== "match") {
         row.append(action("Load", () => load(async () => {
           if (file) return localAudio(file, entry);
-          const audio = await sourceResult(window.musicSources.entry(entry.id));
+          const audio = entry.ref ? { ref:entry.ref, bytes:await window.musicSources.sets("audio", entry.ref) }
+            : await sourceResult(window.musicSources.entry(entry.id));
+          if (!audio.bytes) throw Error("File unavailable. Choose Match file to relink.");
           return { ...audio, title: entry.title, subtitle: entry.artist || audio.subtitle };
         }), "primary-action"));
       }
@@ -323,5 +326,18 @@ function createMusicPicker(decks) {
     }
   }
 
-  return { open, showCredits, browse, openFiles };
+  async function snapshot() {
+    return Promise.all(playlist.map(async entry => {
+      const file = matches.get(entry.id);
+      return file ? { ...entry, kind:"file", ref:await window.musicSources.localRef(file) } : entry;
+    }));
+  }
+  function restore(entries) {
+    playlist = entries;
+    matches.clear();
+    playlistFilter.value = "";
+    visibleEntries = 40;
+    renderPlaylist();
+  }
+  return { open, showCredits, browse, openFiles, snapshot, restore };
 }

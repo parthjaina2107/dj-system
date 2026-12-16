@@ -1540,6 +1540,7 @@
   });
 
   installRecorder(getAudio, status);
+  installSets(decks, picker, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   const theme = document.querySelector("#theme");
   const expand = document.querySelector("#expand-stage");
   const lineup = document.querySelector("#stage-lineup");

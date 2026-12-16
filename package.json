@@ -15,7 +15,8 @@
     "test:stems": "electron checks/stem-switch.cjs",
     "test:visuals": "electron checks/visuals.cjs",
     "test:capture": "electron checks/capture.cjs",
-    "test:long": "node checks/long-take.cjs"
+    "test:long": "node checks/long-take.cjs",
+    "test:sets": "electron checks/sets.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -66,6 +67,8 @@
       "recording.cjs",
       "capture-worklet.js",
       "recorder.js",
+      "sets.cjs",
+      "sets.js",
       "stage.js",
       "assets/icon.ico",
       "THIRD-PARTY-NOTICES.md"
