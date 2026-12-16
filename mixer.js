@@ -18,6 +18,18 @@
   let autoSet = null;
   let startingSet = null;
   let stemJob = null;
+  const stemCache = createStemCache();
+  let rememberStems = false;
+  try { rememberStems = localStorage.getItem("rememberStems") === "true"; } catch {}
+  let clearingCache = false;
+
+  async function refreshCache() {
+    const size = await stemCache.size().catch(() => null);
+    for (const deck of decks) {
+      deck.ui.clearCache.hidden = !size;
+      deck.ui.clearCache.textContent = `Clear cache · ${Math.ceil(size / 1024 ** 2)} MiB`;
+    }
+  }
   const playMixLabel = document.querySelector("#play-mix-label");
   const crossfade = document.querySelector("#crossfade");
   const masterVolume = document.querySelector("#master-volume");
@@ -104,6 +116,27 @@
       this.stemControls = createStemControls(this, () => this.updateStems());
       this.ui.separate.addEventListener("click", () => this.prepareStems());
       this.ui.resetStems.addEventListener("click", () => this.resetStems());
+      this.ui.remember.checked = rememberStems;
+      this.ui.remember.addEventListener("change", () => {
+        rememberStems = this.ui.remember.checked;
+        for (const deck of decks) deck.ui.remember.checked = rememberStems;
+        try { localStorage.setItem("rememberStems", String(rememberStems)); } catch {}
+      });
+      this.ui.clearCache.addEventListener("click", async () => {
+        if (stemJob || clearingCache || !confirm("Clear saved stems for all decks? Loaded tracks and original files will stay available.")) return;
+        clearingCache = true;
+        updateMixButton();
+        try {
+          await stemCache.clear();
+          await refreshCache();
+          this.ui.stemStatus.textContent = "Saved stems cleared. Loaded audio is unchanged.";
+        } catch {
+          this.ui.stemStatus.textContent = "Couldn’t clear saved stems.";
+        } finally {
+          clearingCache = false;
+          updateMixButton();
+        }
+      });
 
       this.ui.load.addEventListener("click", () => picker.open(this));
       this.ui.emptyAction.addEventListener("click", () => picker.open(this));
@@ -256,7 +289,8 @@
       const running = stemJob?.deck === this;
       const ui = this.ui;
       ui.stemBadge.textContent = running ? "Preparing" : ready ? "Ready" : "AI";
-      ui.separate.disabled = !this.track || Boolean(stemJob && !running && !ready);
+      ui.separate.disabled = clearingCache || !this.track || Boolean(stemJob && !running && !ready);
+      ui.clearCache.disabled = ui.remember.disabled = Boolean(stemJob) || clearingCache;
       ui.separate.textContent = running ? "Cancel" : ready ? "Remove stems" : "Separate track";
       ui.stemControls.hidden = ui.resetStems.hidden = !ready;
       ui.stemProgress.hidden = !running;
@@ -296,6 +330,7 @@
       signal.addEventListener("abort", () => window.musicSources.cancelStems(), { once: true });
       stemJob = { controller, deck: this };
       updateMixButton();
+      let cacheFailed = false, restored = 0;
       try {
         const quality = ui.stemQuality.value === "detail";
         const windows = stemWindows(length, sampleRate, quality);
@@ -309,7 +344,22 @@
           ui.stemStatus.textContent = `Separating locally · Part ${i + 1} of ${windows.length}`;
           const channels = Array.from({ length: numberOfChannels }, (_, channel) =>
             buffer.getChannelData(channel).slice(chunk.start, chunk.end));
-          const result = await window.musicSources.separate(channels, sampleRate, quality);
+          let id, result;
+          if (rememberStems && !cacheFailed) {
+            try {
+              id = await stemCache.key(channels, sampleRate, quality);
+              result = await stemCache.get(id);
+              if (result) restored++;
+            } catch { cacheFailed = true; }
+          }
+          signal.throwIfAborted();
+          if (!result) {
+            result = await window.musicSources.separate(channels, sampleRate, quality);
+            signal.throwIfAborted();
+            if (result && id && !cacheFailed) {
+              try { await stemCache.put(id, result); } catch { cacheFailed = true; }
+            }
+          }
           signal.throwIfAborted();
           if (!result) throw new Error("Stem separation failed");
           writeStemWindow(buffer, stems, result, chunk);
@@ -320,13 +370,16 @@
           const when = Math.max(this.startedAt, audio.context.currentTime + scheduleAhead);
           this.attachStems(when, this.positionAt(when));
         }
-        ui.stemStatus.textContent = "M mute · S solo · Other includes remaining instruments";
+        const info = cacheFailed ? "Disk cache unavailable. Ready in memory." :
+          restored ? `Reused ${restored} of ${windows.length} parts.` : "Other includes remaining instruments";
+        ui.stemStatus.textContent = "M mute · S solo · " + info;
       } catch {
         if (this.track === track) ui.stemStatus.textContent = signal.aborted
           ? "Cancelled. Original audio is ready."
           : "Couldn’t separate this track. Retry or use the original audio.";
       } finally {
         stemJob = null;
+        if (rememberStems) refreshCache();
         updateMixButton();
       }
     }
@@ -771,6 +824,7 @@
   }
 
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
+  refreshCache();
   const picker = createMusicPicker(decks);
   const library = createLibrary(decks, picker);
 

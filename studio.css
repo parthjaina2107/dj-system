@@ -229,6 +229,9 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 .stem-body progress { width: 100%; accent-color: #a3ffed; height: 6px; }
 .stem-body .key-choice { flex-wrap: wrap; gap: 5px; margin: 0 0 9px; }
 .stem-body select { max-width: 100%; min-width: 0; }
+.cache-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 9px; padding-top: 8px; border-top: 1px solid #ffffff26; font-size: 12px; }
+.cache-tools label { display: flex; align-items: center; gap: 5px; }
+.cache-tools input { accent-color: #a3ffed; }
 .session-footer { padding: 2px 5px; margin-top: 12px; }
 .master {
   position: sticky; bottom: 10px; z-index: 4; grid-column: 1/-1;
