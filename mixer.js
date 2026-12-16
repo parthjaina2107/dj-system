@@ -9,6 +9,12 @@
   const setLength = document.querySelector("#set-length");
   const usesPhrases = () => ["smart", "stems", "relay"].includes(setLength.value);
   const energy = document.querySelector("#mix-energy");
+  const relayMonitor = document.querySelector("#relay-monitor");
+  const relayMessage = document.querySelector("#relay-message");
+  const relayLive = document.querySelector("#relay-live");
+  const relayBar = document.querySelector("#relay-bar");
+  const relayEvent = document.querySelector("#relay-event");
+  const relayBadges = ["vocals", "drums", "bass"].map(key => document.querySelector("#relay-" + key));
   let autoSet = null;
   let startingSet = null;
   let stemJob = null;
@@ -882,6 +888,37 @@
     return peak;
   }
 
+  function showRelayMessage(message) {
+    relayMonitor.hidden = setLength.value !== "relay";
+    relayLive.hidden = true;
+    relayMessage.hidden = false;
+    relayMessage.textContent = message;
+  }
+
+  function drawRelay(plan, section, elapsed, left) {
+    const until = (plan.boundaries[section + 1] ?? Infinity) - elapsed;
+    const owner = (key, index = section) => autoSet[plan.relay[key][index]]?.deck.letter ?? "—";
+    const blending = until <= plan.bar && owner("drums") !== owner("drums", section + 1);
+    const drop = until <= plan.bar / 4;
+    const roles = [owner("vocals"), blending ? owner("drums") + " → " + owner("drums", section + 1) : owner("drums"), drop ? "↓" : owner("bass")];
+    const event = !Number.isFinite(until) ? `Final phrase · ${left}s`
+      : drop ? "Bass drop" : blending ? "Drum transition" : `Next phrase in ${Math.ceil(until)}s`;
+    if (relayLive.hidden) {
+      relayLive.style.setProperty("--return", plan.boundaries[2] * 100 / plan.end + "%");
+      relayMessage.hidden = true;
+      relayLive.hidden = false;
+    }
+    relayBadges.forEach((badge, i) => {
+      if (badge.textContent === roles[i]) return;
+      badge.textContent = badge.dataset.deck = roles[i];
+    });
+    const bar = `Bar ${Math.min(24, Math.floor(elapsed / plan.bar) + 1)} / 24`;
+    if (relayBar.textContent !== bar) relayBar.textContent = bar;
+    if (relayEvent.textContent !== event) relayEvent.textContent = event;
+    relayLive.style.setProperty("--played", Math.min(1, elapsed / plan.end));
+    return `Vocals ${roles[0]} · Drums ${roles[1]} · Bass ${roles[2]} · ${event}`;
+  }
+
   function renderFrame(timestamp) {
     if (autoSet) {
       const active = autoSet.filter(item => item.deck.audible).map(item => item.deck.letter).join(" + ");
@@ -912,11 +949,7 @@
           const harmony = softened.length ? ` · Key clash reduced on ${softened.join(" + ")}` : "";
           const mode = plan.echoes ? "AI vocal mix" : "Auto DJ";
           let summary = `${mode} · Lead ${lead} · ${change} · ${left}s left${harmony}`;
-          if (plan.relay) {
-            const owner = key => autoSet[plan.relay[key][section]]?.deck.letter ?? "—";
-            const transition = nextLead == null ? "Final phrase" : seconds <= plan.bar ? "Drum transition" : `Drop in ${seconds}s`;
-            summary = `Vocals ${owner("vocals")} · Drums ${owner("drums")} · Bass ${owner("bass")} · ${transition}`;
-          }
+          if (plan.relay) summary = drawRelay(plan, section, elapsed, left);
           if (status.textContent !== summary) status.textContent = summary;
         }
       }
@@ -1000,6 +1033,7 @@
     autoButton.setAttribute("aria-pressed", "false");
     autoButton.title = "Start the selected Auto DJ mode";
     status.textContent = completed ? "Auto DJ finished the set." : "Auto DJ stopped. Manual controls are ready.";
+    if (set.plan?.relay) showRelayMessage(status.textContent);
     updateMixButton();
   }
 
@@ -1060,7 +1094,10 @@
           const cached = track.prepared?.get(key);
           if (cached) prepared.set(key, cached);
           if (!prepared.has(key)) {
-            if (relay) status.textContent = `Stem relay · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
+            if (relay) {
+              status.textContent = `Stem relay · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
+              showRelayMessage(status.textContent);
+            }
             let channels = relay ? await relayChannels(track, start, length, signal) : Array.from({ length: numberOfChannels }, (_, channel) =>
               buffer.getChannelData(channel).slice(start, start + length));
             signal.throwIfAborted();
@@ -1303,6 +1340,7 @@
   }
 
   setLength.addEventListener("change", () => {
+    showRelayMessage("Load two or three tracks. Click Auto DJ to prepare a 24-bar set on this computer.");
     if (setLength.value === "relay") {
       status.textContent = "Stem relay · Auto DJ trades vocals, blends drums and drops the bass. Local processing may take a minute.";
     } else if (setLength.value === "stems") {
@@ -1329,6 +1367,7 @@
     finally {
       startingSet = null;
       if (!autoSet) {
+        if (setLength.value === "relay") showRelayMessage(status.textContent);
         lockMixControls(false);
         autoButton.textContent = "Auto DJ";
         autoButton.title = "Start the selected Auto DJ mode";
