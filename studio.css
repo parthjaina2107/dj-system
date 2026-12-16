@@ -343,6 +343,9 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
   .feature { padding: 13px; gap: 4px; }
 }
 
+.take-tools { display:flex; gap:5px; -webkit-app-region:no-drag; }
+.take-tools button { min-height:30px; padding:4px 10px; font-size:12px; font-variant-numeric:tabular-nums; }
+#record[aria-pressed=true] { background:#ae2048; color:white; border-color:#ffafc6; }
 /* Performance stage */
 .stage-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
 .stage-tools :is(select,button) { color:white; background:#17143585; border:1px solid #ffffff50; border-radius:20px; min-height:34px; padding:5px 12px; font:600 13px var(--display-font); }

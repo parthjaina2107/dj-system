@@ -14,6 +14,7 @@ function connectMusicSources(window) {
   let playlist = new Map();
   const isMixer = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
 
+  require("./recording.cjs").connectRecorder(window, isMixer);
   let processor, requestStems, stemTimer;
   function stopProcessor() {
     const child = processor;

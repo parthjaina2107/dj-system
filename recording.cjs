@@ -1,0 +1,106 @@
+"use strict";
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+
+function header(rate, bytes) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF");
+  h.writeUInt32LE(36 + bytes, 4);
+  h.write("WAVEfmt ", 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(2, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 4, 28);
+  h.writeUInt16LE(4, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(bytes, 40);
+  return h;
+}
+
+async function writeAll(file, data, at) {
+  for (let i = 0; i < data.length;) {
+    const { bytesWritten } = await file.write(data, i, data.length - i, at + i);
+    if (!bytesWritten) throw Error("Write failed");
+    i += bytesWritten;
+  }
+}
+
+async function createWriter(folder, rate) {
+  if (!Number.isInteger(rate) || rate < 8000 || rate > 384000) throw Error("Invalid rate");
+  await fs.mkdir(folder, { recursive: true });
+  const filename = path.join(folder, "Mix " + new Date().toISOString().replace(/[:.]/g, "-") + ".wav");
+  const file = await fs.open(filename, "wx");
+  let bytes = 0;
+  try { await writeAll(file, header(rate, 0), 0); }
+  catch (e) { await file.close(); throw e; }
+  return {
+    filename, file,
+    async append(samples) {
+      if (!(samples instanceof Int16Array) || samples.length % 2 || samples.length > 65536 ||
+          bytes + samples.byteLength > 0xffffffff - 36) throw Error("Recording limit");
+      const data = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
+      await writeAll(file, data, 44 + bytes);
+      bytes += data.length;
+      // The previous complete blocks remain playable if the app quits.
+      await writeAll(file, header(rate, bytes), 0);
+    },
+    async finish() {
+      try {
+        await file.truncate(44 + bytes);
+        await writeAll(file, header(rate, bytes), 0);
+        await file.sync();
+        return filename;
+      } finally { await file.close(); }
+    }
+  };
+}
+
+async function exportMp3(filename) {
+  const output = filename.slice(0, -4) + ".mp3";
+  await promisify(execFile)("ffmpeg.exe", ["-v","error","-nostdin","-n","-i",filename,
+    "-codec:a","libmp3lame","-b:a","320k",output], { windowsHide: true });
+  return output;
+}
+
+function connectRecorder(window, isMixer) {
+  const { app, ipcMain, shell } = require("electron");
+  let writer, last, failed, busy = false;
+  let pending = Promise.resolve();
+  const finish = async () => {
+    const current = writer;
+    writer = null;
+    if (!current) return false;
+    last = await current.finish();
+    return !failed && last;
+  };
+  ipcMain.handle("mix:record", (event, action, value) => {
+    if (!isMixer(event)) return false;
+    if (action === "mp3") {
+      if (!last || busy) return false;
+      busy = true;
+      return exportMp3(last).then(file => {
+        shell.showItemInFolder(file);
+        return true;
+      }).catch(() => false).finally(() => { busy = false; });
+    }
+    pending = pending.then(async () => {
+      if (action === "start" && !writer) {
+        writer = await createWriter(path.join(app.getPath("music"), "DJ System"), value);
+        failed = false;
+        return true;
+      }
+      if (action === "stop") return finish();
+      if (action === "show" && last) return shell.showItemInFolder(last);
+      if (action !== "pcm" || !writer || failed) return false;
+      await writer.append(value);
+      return true;
+    }).catch(() => { failed = true; return false; });
+    return pending;
+  });
+  window.once("closed", () => pending.then(finish).catch(() => {}));
+}
+module.exports = { createWriter, exportMp3, connectRecorder };

@@ -1,0 +1,49 @@
+"use strict";
+const {app, BrowserWindow} = require("electron");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+const { connectRecorder, exportMp3 } = require("../recording.cjs");
+app.whenReady().then(async () => {
+  const dir = await fs.mkdtemp(path.join(app.getPath("temp"),"capture-"));
+  app.setPath("music",dir);
+  const win = new BrowserWindow({show:false, webPreferences:{partition:"capture",preload:path.resolve("preload.cjs"),backgroundThrottling:false,autoplayPolicy:"no-user-gesture-required"}});
+  win.webContents.setAudioMuted(true);
+  connectRecorder(win,e=>e.sender===win.webContents);
+  await win.loadFile(path.resolve("index.html"));
+  const file = await win.webContents.executeJavaScript(`(async () => {
+    window.AudioContext = class extends AudioContext {
+      createGain() {
+        const node = super.createGain();
+        if (!this.tone) {
+          this.tone = this.createOscillator();
+          this.tone.connect(node);
+          this.tone.start();
+        }
+        return node;
+      }
+    };
+    const rec = document.querySelector("#record");
+    const wait = async test => {
+      for (let i=0;i<150;i++) {
+        if(test()) return;
+        await new Promise(resolve=>setTimeout(resolve,50));
+      }
+      throw Error(document.querySelector("#status").textContent);
+    };
+    rec.click();
+    await wait(()=>rec.textContent.startsWith("■ 0:01"));
+    rec.click();
+    const wav = document.querySelector("#show-take");
+    await wait(()=>!wav.hidden);
+    return wav.title;
+  })()`,true);
+  const wav = await fs.readFile(file);
+  assert.equal(wav.readUInt32LE(40),wav.length-44);
+  assert.ok(wav.subarray(44).some(x=>x));
+  const mp3 = await exportMp3(file);
+  assert.ok((await fs.stat(mp3)).size>10000);
+  await fs.rm(dir,{recursive:true});
+  console.log("Live master capture and MP3 passed");
+  app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1);});

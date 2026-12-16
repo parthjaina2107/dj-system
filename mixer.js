@@ -1539,6 +1539,7 @@
     }
   });
 
+  installRecorder(getAudio, status);
   const theme = document.querySelector("#theme");
   const expand = document.querySelector("#expand-stage");
   const lineup = document.querySelector("#stage-lineup");

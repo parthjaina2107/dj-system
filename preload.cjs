@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("musicSources", {
+  record: (action, data) => ipcRenderer.invoke("mix:record", action, data),
   backing: (channels, sampleRate) => ipcRenderer.invoke("stems:backing", channels, sampleRate),
   separate: (channels, sampleRate, quality) => ipcRenderer.invoke("stems:backing", channels, sampleRate, true, quality),
   cancelStems: () => ipcRenderer.send("stems:cancel"),

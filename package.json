@@ -13,7 +13,9 @@
     "test:cache": "electron checks/cache.cjs",
     "build": "electron-builder --win portable --x64",
     "test:stems": "electron checks/stem-switch.cjs",
-    "test:visuals": "electron checks/visuals.cjs"
+    "test:visuals": "electron checks/visuals.cjs",
+    "test:capture": "electron checks/capture.cjs",
+    "test:long": "node checks/long-take.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -61,6 +63,9 @@
       "analysis-worker.js",
       "stretch-worker.js",
       "music-picker.js",
+      "recording.cjs",
+      "capture-worklet.js",
+      "recorder.js",
       "stage.js",
       "assets/icon.ico",
       "THIRD-PARTY-NOTICES.md"

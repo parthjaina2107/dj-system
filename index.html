@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="studio.css">
   <script defer src="turntable.js"></script>
   <script defer src="music-picker.js"></script>
+  <script defer src="recorder.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mashup.js"></script>
   <script defer src="stems.js"></script>
@@ -23,6 +24,11 @@
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <h1>DJ System</h1>
+      </div>
+      <div class="take-tools">
+        <button id="record" aria-pressed="false" title="Start or stop master recording">● Rec</button>
+        <button id="show-take" hidden>WAV</button>
+        <button id="mp3" title="Export latest WAV with FFmpeg" hidden>MP3</button>
       </div>
       <button id="add-music" class="add-music" type="button"><span class="load-icon" aria-hidden="true"></span>Add music</button>
     </div>
