@@ -1,5 +1,37 @@
 "use strict";
 
+// ID3v2.3/2.4 APIC, restricted to bounded JPEG and PNG payloads.
+function albumPicture(data) {
+  const bytes = new Uint8Array(data);
+  const tag = i => String.fromCharCode(...bytes.subarray(i, i + 4));
+  if (bytes.length < 10 || !tag(0).startsWith("ID3") || ![3, 4].includes(bytes[3]) || bytes[5] & 0xc0) return;
+  const size = (at, base) => bytes.subarray(at, at + 4).reduce((n, b) => n * base + b, 0);
+  const end = Math.min(10 + size(6, 128), bytes.length, 12 * 1024 * 1024);
+  for (let i = 10, next; i + 10 <= end; i = next) {
+    const id = tag(i);
+    if (!/^[A-Z0-9]{4}$/.test(id)) return;
+    next = i + 10 + size(i + 4, bytes[3] === 4 ? 128 : 256);
+    if (next > end) return;
+    if (id !== "APIC" || bytes[i + 9]) continue;
+    const frame = bytes.subarray(i + 10, next);
+    const mimeEnd = frame.indexOf(0, 1);
+    if (mimeEnd < 2 || ![0, 3].includes(frame[mimeEnd + 1])) continue;
+    const step = [1, 2].includes(frame[0]) ? 2 : 1;
+    let p = mimeEnd + 2;
+    while (p < frame.length && (frame[p] || (step === 2 && frame[p + 1]))) p += step;
+    p += step;
+    const header = tag(i + 10 + p);
+    const type = header.startsWith("\xff\xd8\xff") ? "image/jpeg" : header === "\x89PNG" ? "image/png" : null;
+    if (type && p + 4 <= frame.length) return new Blob([frame.subarray(p)], { type });
+  }
+}
+
+function setCover(element, track) {
+  element.style.backgroundImage = track?.art ? 'url("' + track.art + '")' : "";
+}
+
+if (typeof module !== "undefined") module.exports = { albumPicture };
+
 // At 33 1/3 RPM one complete turn corresponds to 1.8 seconds of audio.
 function createTurntable(deck) {
   const { platter, vinyl, emptyAction } = deck.ui;
@@ -121,6 +153,7 @@ function createLibrary(decks, picker) {
     decks.forEach((deck, index) => {
       const row = rows[index];
       row.hidden = !deck.track;
+      setCover(row.firstElementChild, deck.track);
       if (!deck.track) return;
       row.dataset.playing = deck.audible;
       row.querySelector("span").textContent = deck.letter + " · " + deck.track.title;
@@ -128,6 +161,7 @@ function createLibrary(decks, picker) {
       row.setAttribute("aria-label", row.title);
     });
     const first = playing[0] || loaded[0];
+    setCover(document.querySelector("#now-cover"), first?.track);
     document.querySelector("#now-cover").className = "cover " + covers[first?.letter || "A"];
     const heading = document.querySelector("#master-heading");
     heading.textContent = playing.length > 1 ? playing.length + " decks playing" : first?.track.title || "Your mix";

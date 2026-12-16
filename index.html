@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>DJ System</title>
   <link rel="stylesheet" href="mixer.css">
   <link rel="stylesheet" href="studio.css">
@@ -252,6 +252,7 @@
           </div>
         </div>
 
+      <canvas class="detail-wave" data-part="detail" height="36" aria-hidden="true" title="Bass · pink   Midrange · cyan   Treble · gold"></canvas>
       <div class="waveform" data-part="waveform">
         <button class="empty-action" data-part="emptyAction" type="button">Choose music</button>
         <canvas data-part="canvas" aria-hidden="true"></canvas>

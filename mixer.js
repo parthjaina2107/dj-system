@@ -414,6 +414,7 @@
             ? bytes.buffer
             : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         }
+        const picture = albumPicture(data);
         let buffer;
         try {
           buffer = await getAudio().context.decodeAudioData(data);
@@ -421,7 +422,7 @@
           throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
         }
         if (!valid()) return false;
-        this.load({ ...metadata, buffer });
+        this.load({ ...metadata, buffer, art: picture && URL.createObjectURL(picture) });
         status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}.`;
         return true;
       } catch (error) {
@@ -490,6 +491,8 @@
       this.loadVersion++;
       this.loading = false;
       this.pause(audio?.context.currentTime);
+      if (this.track?.art) URL.revokeObjectURL(this.track.art);
+      setCover(this.ui.vinyl.firstElementChild, track);
       this.track = track;
       this.resetStems();
       this.ui.stemStatus.textContent = track ? "Process the full track locally for manual mixing." : "Load a track to isolate its parts.";
@@ -780,6 +783,7 @@
     renderPosition() {
       const position = this.previewPosition ?? this.positionAt(audio?.context.currentTime);
       this.disc.render(position);
+      this.drawDetail(position);
       this.ui.waveform.style.setProperty("--position", `${this.duration ? position * 100 / this.duration : 0}%`);
       if (this.previewPosition === null) this.ui.seek.value = position;
       const display = formatTime(position);
@@ -789,7 +793,51 @@
       }
     }
 
+    drawDetail(position) {
+      const { detail } = this.ui;
+      const analysis = this.track?.analysis;
+      const visible = !!analysis?.frames.length && !stage.motion.matches;
+      if (detail.hidden === visible) detail.hidden = !visible;
+      if (!visible) return;
+      const { frames, frameTime } = analysis;
+      const ctx = detail.getContext("2d");
+      const w = detail.width, h = detail.height;
+      const span = this.bpm ? 16 * 60 / this.bpm : 8;
+      const start = position - span / 2;
+      const x = t => (t - start) * w / span;
+      ctx.clearRect(0, 0, w, h);
+      const step = frameTime * w / span;
+      for (let i = Math.max(0, Math.floor(start / frameTime)); i < Math.min(frames.length, (start + span) / frameTime); i++) {
+        const { bass, body, highs, level } = frames[i];
+        const a = Math.min(16, Math.sqrt(level) * 23);
+        ctx.fillStyle = highs > Math.max(bass, body) ? "#ffd38b" : bass > body ? "#ffa2d7" : "#78e7ff";
+        ctx.fillRect(x(i * frameTime), h / 2 - a, Math.max(1, step - 0.65), a * 2);
+      }
+      if (this.bpm) {
+        const beat = 60 / this.bpm;
+        const phase = this.beatOrigin;
+        for (let n = Math.ceil((start - phase) / beat); n * beat + phase < start + span; n++) {
+          ctx.fillStyle = n % 4 ? "#ffffff55" : "#ffffffbb";
+          ctx.fillRect(x(n * beat + phase), 0, 1, n % 4 ? 4 : 9);
+        }
+      }
+      const mark = (time, label, color) => {
+        if (!(time >= start && time <= start + span)) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(x(time), 0, 1, h);
+        ctx.fillRect(x(time), 0, 31, 12);
+        ctx.fillStyle = "#16132d";
+        ctx.font = "bold 9px sans-serif";
+        ctx.fillText(label, x(time) + 2, 9);
+      };
+      mark(this.track.picks?.[0]?.drop?.offset, "DROP", "#ffbd82");
+      if (this.hasCue) mark(this.cue, "CUE", "#86ffdf");
+      ctx.fillStyle = "white";
+      ctx.fillRect(w / 2 - 1, 0, 2, h);
+    }
+
     drawWaveform() {
+      this.drawDetail(this.previewPosition ?? this.positionAt(audio?.context.currentTime));
       const width = this.ui.canvas.clientWidth;
       const height = this.ui.canvas.clientHeight;
       if (!width || !height || !this.peaks) return;
