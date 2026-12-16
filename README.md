@@ -1,4 +1,4 @@
-# DJ System
+# DJ System 0.6.0
 
 DJ System is a Windows desktop mixer with three decks. Aurora and Orbit animate to the mix, with ripples on bass hits.
 
@@ -16,7 +16,9 @@ npm start
 
 Run `npm test` for offline tests covering imports, beat detection, mashup planning and pitch preservation. Run `npm run build` to produce the unsigned, portable Windows x64 executable at `dist/DJ System.exe`. The build also runs the model setup automatically. Setup downloads pinned SCNet and SCNet-large weights and verifies both SHA-256 hashes. The portable app includes both models.
 
-## Stem relay (0.6 beta)
+For audio regression checks, run `npm run test:stems` and `npm run test:relay`. Both render audio offline in Electron. The relay check verifies that loading stays silent, stopping before and during a handoff does not raise the output, and a two-deck set finishes with manual controls restored.
+
+## Stem relay
 
 Load two or three compatible tracks. Select **Stem relay**, choose an energy preset and click **Auto DJ**. Playback starts after the selected loops are ready. **Cancel** interrupts preparation. **Stop Auto DJ** silences all parts and restores manual control.
 
@@ -26,7 +28,7 @@ The monitor above the decks shows the active parts, bar count and time until the
 
 The mixer estimates each part’s strength over the selected loop. It can keep a stronger source when the intended deck has little activity. A dash means no dominant source was detected. Each incoming deck reaches its selected downbeat when it first takes the lead. This estimate cannot tell whether a vocal phrase is complete. Use **Set beat** to pick a better starting point. Manual stem faders remain independent of automatic playback.
 
-## Manual stems (0.6 preview)
+## Manual stems
 
 1. Load a mono or stereo recording on any deck. Expand **Stems** below the channel level and choose **Fast** (default) or **High detail** (slower, larger model with more overlap). Click **Separate track**. Preparation does not start playback. You can continue manual mixing or cancel while it runs.
 2. When the badge reads **Ready**, play the deck and adjust **Vocals**, **Drums**, **Bass** and **Other** independently. **Other** includes the remaining instruments and separation residual. Use **M** to mute or **S** to solo. You can solo several parts together. Mute takes priority.
@@ -40,13 +42,13 @@ The app processes one deck at a time in overlapping 11-second windows with cosin
 
 Manual stem settings are independent of Auto DJ. Wait for separation to finish or cancel it before starting a set. **AI vocal mix** can reuse a prepared vocal stem even when its manual fader is muted. Ending the set restores manual control.
 
-## AI vocal mix (0.6 preview)
+## AI vocal mix
 
 1. Load two or three mono or stereo tracks with compatible tempos. Choose **AI vocal mix** in the Auto DJ mode menu. Choose an energy preset, or leave it on **Party**.
 2. Click **Auto DJ**. The model runs locally on the CPU in a separate process. For tracks without prepared stems, only selected backing loops are processed. No audio goes to a separation service. Allow a minute or more on the first run. **Cancel** stops preparation. For a faster start, use **Phrase mashup**.
 3. Listen for the first loaded deck to lead, the second to take over, and the first to return. The third deck supplies a repeating backing hook. At each change a filtered half-beat echo carries the outgoing lead into the next section. **Stop Auto DJ** cuts the effect and restores manual mixing.
 
-SCNet estimates the vocal in each backing loop. The mixer subtracts 90% of that estimate before tempo matching. The lead uses the full mix. Processing can leave some vocals behind or soften instruments. Replaying the same arrangement reuses prepared audio in memory. Stem export is unavailable in this preview.
+SCNet estimates the vocal in each backing loop. The mixer subtracts 90% of that estimate before tempo matching. The lead uses the full mix. Processing can leave some vocals behind or soften instruments. Replaying the same arrangement reuses prepared audio in memory. The app does not export stems.
 
 ## Add music
 
