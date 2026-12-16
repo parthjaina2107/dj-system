@@ -1,8 +1,24 @@
-# DJ System 0.8.0
+# DJ System 0.9.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Record a mix
+
+Click **Rec** to start recording the stereo master after compression. Click the timer to stop before closing the app. Recording runs independently of playback, so start and stop it explicitly. Silence between songs counts. The mixer writes 16-bit PCM in blocks to **Music / DJ System**, at the audio device sample rate. A 30-minute recording at 48 kHz takes about 346 MB. The WAV format limits one recording to just under 4 GiB.
+
+**WAV** reveals the latest completed take. **MP3** converts that take to a 320 kbps file beside it. MP3 export requires an installed FFmpeg with libmp3lame and ffmpeg.exe on PATH. The original WAV remains available if conversion fails.
+
+## Save and reopen a set
+
+1. Open **Sets** during manual mixing. Star tracks to keep them as favorites in the set. Select one of three slots and click **Save set**. Saving replaces that slot and retains one previous version for recovery if the primary file becomes unreadable.
+2. **Open paused** replaces the decks, playlist and favorites. It restores positions, cues, loops, channel levels, EQ, tempo, BPM and key corrections, stem quality choice, master gain, crossfader and Auto DJ selections. Reopen a set after stopping Auto DJ. Re-prepare stems to use their individual controls again.
+3. Sets store local paths, online source URLs and credits on this PC. Audio files stay in their original locations. Avoid saving private links containing credentials. Use **Relink** for missing tracks or **Match file** for playlist entries, then save again. Online tracks need a working connection and an accessible source.
+
+**Next** compares the first playing deck (or first loaded deck) with analyzed paused decks and local favorites whose files still exist. It compares tempos within 12%, harmonic compatibility and average signal energy. A suggestion never starts playback.
+
+For release checks run `npm run test:sets`, `npm run test:capture` and `npm run test:long`. The long check feeds 30 minutes of synthetic stereo audio through the worklet and reopens the WAV to verify duration and sample levels. It uses a temporary file and runs faster than real time.
 
 ## Performance visuals
 
@@ -71,7 +87,7 @@ The decks start empty. Select **Add music** and choose a destination deck, or dr
 - Under **Online**, choose **Openverse** for CC0 and CC BY music or **Jamendo** to limit that search to Jamendo recordings. Search by title, artist or genre. Use **A**, **B** or **C** beside a result to load the full recording onto that deck, paused. The results stay open so you can fill the other decks. **Load into** shows what's on each deck and sets the destination for the **Play on A/B/C** shortcut, direct links and file imports. Loading a song replaces the current track on that deck after the new audio is ready.
 - **Credits** shows the artist, source and license. You can also paste a direct HTTPS audio link. Online files load into memory and have a 128 MB limit. The **TIDAL DJ** catalog is disabled while the project awaits partner access.
 - **Files & playlists** opens local audio such as MP3 and WAV. **Import playlist** reads Windows Media Player WPL files, M3U, M3U8, PLS and XSPF. Use **Match file** if a song has moved.
-- **Spotify playlists** can be imported from your account data export. Unzip the export, select **Import playlist**, and open a playlist or library JSON file. This brings in song names and artists. Choose **Match file** to supply each recording for the session. Spotify reserves direct DJ playback for supported integrations. [Spotify account data](https://support.spotify.com/article/understanding-your-data/) · [Spotify DJ integrations](https://support.spotify.com/mt/article/dj-integration/)
+- **Spotify playlists** can be imported from your account data export. Unzip the export, select **Import playlist**, and open a playlist or library JSON file. This brings in song names and artists. Choose **Match file** to supply each recording. Save the set to retain these matches. Spotify reserves direct DJ playback for supported integrations. [Spotify account data](https://support.spotify.com/article/understanding-your-data/) · [Spotify DJ integrations](https://support.spotify.com/mt/article/dj-integration/)
 
 For a club set, check the rights for each recording and keep any required credits. Spotify limits its own playback to personal, non-commercial use.
 

@@ -253,7 +253,7 @@ function createMusicPicker(decks) {
     if (!text) return;
     if (isLink(text)) {
       const url = /^(open\.spotify\.com|spotify\.link)\//i.test(text) ? "https://" + text : text;
-      load(() => sourceResult(window.musicSources.download(url)));
+      load(async () => ({ ...await sourceResult(window.musicSources.download(url)), url }));
     } else {
       search(text);
     }

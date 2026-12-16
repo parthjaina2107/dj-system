@@ -1,6 +1,6 @@
 {
   "name": "dj-system",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
@@ -16,7 +16,7 @@
     "test:visuals": "electron checks/visuals.cjs",
     "test:capture": "electron checks/capture.cjs",
     "test:long": "node checks/long-take.cjs",
-    "test:sets": "electron checks/sets.cjs"
+    "test:sets": "electron checks/sets.cjs && electron checks/reopen.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
