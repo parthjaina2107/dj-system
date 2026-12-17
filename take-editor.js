@@ -156,6 +156,11 @@ function installTakeEditor({el, dialog, api, range, setRange, blocked, getAudio}
   }
   play.onclick = () => listen(play);
   tail.onclick = () => listen(tail);
-  dialog.addEventListener("close",()=>{ request++; stop(); });
+  dialog.addEventListener("close",()=>{
+    // A queued close from the previous session may arrive after showModal().
+    if (dialog.open) return;
+    request++;
+    stop();
+  });
   return {select(item) { take = item; valid = true; full(); },update,stop};
 }

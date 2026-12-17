@@ -79,6 +79,7 @@ app.whenReady().then(async () => {
         const length = $("end").valueAsNumber-$("start").valueAsNumber;
         if (Math.abs(length/Number($("end").max)-0.6)>0.01) throw Error("Reverse trim");
         $("zoom").click();
+        document.getElementById("takes").dispatchEvent(new Event("close"));
         await wait(()=>$("wave").dataset.ready==="true" && !$("full").disabled);
         $("head").click();
         await wait(()=>$("head").textContent.includes("Stop"));
