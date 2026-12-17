@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("musicSources", {
   record: (action, data) => ipcRenderer.invoke("mix:record", action, data),
   backing: (channels, sampleRate) => ipcRenderer.invoke("stems:backing", channels, sampleRate),
   separate: (channels, sampleRate, quality) => ipcRenderer.invoke("stems:backing", channels, sampleRate, true, quality),
+  onStemPhase: callback => { ipcRenderer.on("stems:phase", (_event, phase) => callback(phase)); },
   cancelStems: () => ipcRenderer.send("stems:cancel"),
   search: (query, page, catalog) => ipcRenderer.invoke("music:search", query, page, catalog),
   download: url => ipcRenderer.invoke("music:download", url),

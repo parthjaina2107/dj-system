@@ -22,7 +22,7 @@ function createStemCache(limit = 1024 ** 3) {
       const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", samples));
       return Array.from(bytes, x => x.toString(16).padStart(2, "0")).join("");
     }));
-    return ["scnet-v1", detail ? "large" : "base", rate, ...hashes].join("/");
+    return ["scnet-v1", detail === "studio" ? "studio-v1" : detail ? "large" : "base", rate, ...hashes].join("/");
   }
 
   async function transaction(mode, run) {

@@ -25,7 +25,8 @@
     "test:scratch": "electron checks/scratch.cjs",
     "test:transitions": "electron checks/transitions.cjs",
     "demo:mix": "electron checks/mix-demo.cjs",
-    "test:quality": "node checks/quality.cjs"
+    "test:quality": "node checks/quality.cjs",
+    "test:studio": "electron . --dj-studio-check"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",

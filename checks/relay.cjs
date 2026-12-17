@@ -39,7 +39,8 @@ async function render(stopAt) {
     }
   };
   window.musicSources = {
-    async separate([samples]) {
+    async separate([samples], sampleRate, quality) {
+      if (quality !== (custom ? ["studio",true,false][separated] : false)) throw Error("Wrong model");
       separated++;
       const part = owner => [new Float32Array(samples.length).fill(custom && separated !== owner ? 0 : 0.05)];
       return { vocals: part(1), bass: part(3), drums: part(2) };
@@ -53,6 +54,7 @@ async function render(stopAt) {
     dataTransfer.items.add(new File(["fixture"], "fixture.wav", { type: "audio/wav" }));
     deck.dispatchEvent(new DragEvent("drop", { dataTransfer }));
     await waitFor(() => deck.dataset.loaded === "true");
+    if (custom) deck.querySelector('[data-part="stemQuality"]').value=["studio","detail","fast"][active.indexOf(deck)];
     const bpm = deck.querySelector('[data-part="bpm"]');
     bpm.value = 120;
     bpm.dispatchEvent(new Event("change"));

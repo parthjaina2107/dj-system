@@ -45,6 +45,33 @@ async function exercise(seconds) {
   await until(()=>!$("#auto-dj").disabled);
   $("#play-mix").click();
   await until(()=>decks.every(d=>d.dataset.playing==="true"));
+  if (seconds===-1) {
+    const part = key=>decks[0].querySelector('[data-part="'+key+'"]');
+    const phases=[];
+    window.musicSources.onStemPhase(phase=>phases.push(phase));
+    part("stemQuality").value="studio";
+    part("remember").click();
+    part("separate").click();
+    await until(()=>phases.length>0);
+    part("separate").click();
+    await until(()=>part("stemStatus").textContent.includes("Cancelled"));
+    phases.length=0;
+    part("separate").click();
+    const start=performance.now();
+    while(part("stemBadge").textContent==="Preparing") {
+      if (performance.now()-start>430000 || !decks.every(d=>d.dataset.playing==="true"))
+        throw Error("Playback stopped or separation stalled");
+      await wait(100);
+    }
+    if (part("stemBadge").textContent!=="Ready" || phases.length!==3) throw Error(part("stemStatus").textContent+" "+phases);
+    const elapsed=(performance.now()-start)/1000;
+    part("separate").click();
+    part("separate").click();
+    await until(()=>part("stemStatus").textContent.includes("Reused 1 of 1"));
+    if (phases.length!==3) throw Error("Unexpected inference on cache hit");
+    await createStemCache().clear();
+    return {phases,elapsed,draws,cancelled:true,reused:true};
+  }
   $("#record").click();
   await until(()=>$("#record").getAttribute("aria-pressed")==="true");
   const started = performance.now();
@@ -71,6 +98,11 @@ async function run(win, seconds, folder) {
     await progress({state:"running",seconds,started:new Date()});
     await win.loadFile(path.join(__dirname,"index.html"));
     const result = await win.webContents.executeJavaScript("("+exercise.toString()+")("+seconds+")",true);
+    if (seconds===-1) {
+      await progress({state:"passed",...result});
+      console.log(result);
+      return 0;
+    }
     const f = await fs.open(result.file);
     const size = (await f.stat()).size;
     const buf = Buffer.alloc(4096);

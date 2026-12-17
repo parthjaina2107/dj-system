@@ -7,7 +7,8 @@ const { ImportError, searchMusic, downloadAudio } = require("./music-sources.cjs
 const { readPlaylist, readEntry } = require("./playlists.cjs");
 
 app.setName("DJ System");
-const rehearsal = process.argv.includes("--dj-rehearsal") ? 3600 : process.argv.includes("--dj-smoke") ? 8 : 0;
+const rehearsal = process.argv.includes("--dj-rehearsal") ? 3600 : process.argv.includes("--dj-smoke") ? 8 :
+  process.argv.includes("--dj-studio-check") ? -1 : 0;
 if (rehearsal) {
   const folder = require("node:fs").mkdtempSync(path.join(app.getPath("temp"),"dj-rehearsal-"));
   app.setPath("userData", folder);
@@ -32,7 +33,7 @@ function connectMusicSources(window) {
     child?.kill();
   }
   ipcMain.handle("stems:backing", (event, channels, sampleRate, full = false, quality = false) => {
-    if (typeof quality !== "boolean" || (quality && !full)) return null;
+    if (![true, false, "studio"].includes(quality) || (quality && !full)) return null;
     if (!isMixer(event) || requestStems || typeof full !== "boolean" || !Number.isInteger(sampleRate) ||
         sampleRate < 8000 || sampleRate > 192000 || !Array.isArray(channels) ||
         channels.length < 1 || channels.length > 2 ||
@@ -47,6 +48,10 @@ function connectMusicSources(window) {
         child.once("error", failed);
         child.on("message", result => {
           if (processor !== child) return;
+          if (result?.phase) {
+            if (!window.isDestroyed()) window.webContents.send("stems:phase",result.phase);
+            return;
+          }
           if (!result) return stopProcessor();
           clearTimeout(stemTimer);
           requestStems?.(result);
@@ -57,7 +62,7 @@ function connectMusicSources(window) {
       }
       clearTimeout(stemTimer);
       requestStems = resolve;
-      stemTimer = setTimeout(stopProcessor, 180000);
+      stemTimer = setTimeout(stopProcessor, quality === "studio" ? 420000 : 180000);
       const weights = path.join(app.isPackaged ? process.resourcesPath : __dirname, "models");
       processor.postMessage({ channels, sampleRate, weights, full, quality });
     });

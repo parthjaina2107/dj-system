@@ -23,12 +23,15 @@ async function separateWindow({channels,sampleRate,weights,full,quality}) {
     const { default: separate } = await import("@audio/neural-separate");
     const step = channels[0].length <= sampleRate * 11 ? 1 : 0.75;
     const options = { model: quality ? "scnet-large" : "scnet", sampleRate, weights, step, session };
+    if (quality === "studio") process.parentPort?.postMessage({phase:"Pass 1 of 2"});
     const { stems } = await separate(channels, options);
     if (quality === "studio") {
       const { secondView, combineViews } = require("./studio-stems.cjs");
       const {data, shift} = secondView(channels,sampleRate);
+      process.parentPort?.postMessage({phase:"Pass 2 of 2"});
       const second = await separate(data,options);
       combineViews(stems,second.stems,channels.length,shift);
+      process.parentPort?.postMessage({phase:"Cleaning vocals"});
       await require("./stem-refine.cjs").refine(channels,stems);
     }
     if (full) {

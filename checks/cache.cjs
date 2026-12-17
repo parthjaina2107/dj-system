@@ -18,14 +18,14 @@ app.whenReady().then(async () => {
     const input = [new Float32Array([0.25, -0.5])];
     const keys = await Promise.all([
       store.key(input, 44100, false), store.key(input, 48000, false),
-      store.key(input, 44100, true), store.key([new Float32Array(2)], 44100, false)
+      store.key(input, 44100, "studio"), store.key(input, 44100, true), store.key([new Float32Array(2)], 44100, false)
     ]);
     const result = { bass: input, drums: input, vocals: input };
     await store.put(keys[0], result);
     await store.put(keys[0], result);
     return [keys, await store.size()];
   });
-  assert.equal(new Set(ids[0]).size, 4);
+  assert.equal(new Set(ids[0]).size, 5);
   assert.equal(ids[1], 24);
   await win.loadFile(path.join(__dirname, "..", "index.html"));
   const result = await evaluate(async () => {

@@ -23,6 +23,22 @@
   let autoSet = null;
   let startingSet = null;
   let stemJob = null;
+  let studioProgress;
+  const stemMode = ui => ui.stemQuality.value === "studio" ? "studio" : ui.stemQuality.value === "detail";
+  window.musicSources?.onStemPhase?.(phase => studioProgress?.(phase));
+
+  async function inferStems(channels, sampleRate, quality, signal, report) {
+    signal.throwIfAborted();
+    if (quality === "studio") studioProgress = report;
+    try {
+      const result = await window.musicSources.separate(channels, sampleRate, quality);
+      signal.throwIfAborted();
+      if (!result) throw Error("Stem separation failed");
+      return result;
+    } finally {
+      if (studioProgress === report) studioProgress = null;
+    }
+  }
   const stemCache = createStemCache();
   let rememberStems = false;
   try { rememberStems = localStorage.getItem("rememberStems") === "true"; } catch {}
@@ -121,6 +137,12 @@
       this.effects = createEffects(this);
       this.pads = createPads(this, () => audio?.context.currentTime ?? 0, formatTime);
       this.stemControls = createStemControls(this, () => this.updateStems());
+      this.ui.stemQuality.addEventListener("change", () => {
+        if (!this.track || this.track.stems) return;
+        this.ui.stemStatus.textContent = stemMode(this.ui)==="studio"
+          ? "Two local passes for cleaner vocals. Allow extra time or prepare before your set."
+          : "Process the full track locally for manual mixing.";
+      });
       this.ui.separate.addEventListener("click", () => this.prepareStems());
       this.ui.resetStems.addEventListener("click", () => this.resetStems());
       this.ui.remember.checked = rememberStems;
@@ -342,7 +364,7 @@
       updateMixButton();
       let cacheFailed = false, restored = 0;
       try {
-        const quality = ui.stemQuality.value === "detail";
+        const quality = stemMode(ui);
         const windows = stemWindows(length, sampleRate, quality);
         const stems = {};
         for (const key of Object.keys(stemNames)) {
@@ -364,7 +386,11 @@
           }
           signal.throwIfAborted();
           if (!result) {
-            result = await window.musicSources.separate(channels, sampleRate, quality);
+            result = await inferStems(channels,sampleRate,quality,signal,phase => {
+              if (signal.aborted) return;
+              ui.stemStatus.textContent = "Studio · Part " + (i+1) + "/" + windows.length + " · " + phase;
+              ui.stemProgress.value = i + (phase.startsWith("Pass 2") ? 0.5 : phase==="Cleaning vocals" ? 0.95 : 0);
+            });
             signal.throwIfAborted();
             if (result && id && !cacheFailed) {
               try { await stemCache.put(id, result); } catch { cacheFailed = true; }
@@ -382,7 +408,7 @@
         }
         const info = cacheFailed ? "Disk cache unavailable. Ready in memory." :
           restored ? `Reused ${restored} of ${windows.length} parts.` : "Other includes remaining instruments";
-        ui.stemStatus.textContent = "M mute · S solo · " + info;
+        ui.stemStatus.textContent = (quality==="studio" ? "Studio · " : "") + "M mute · S solo · " + info;
       } catch {
         if (this.track === track) ui.stemStatus.textContent = signal.aborted
           ? "Cancelled. Original audio is ready."
@@ -1267,7 +1293,7 @@
     })), smart, energy.value);
   }
 
-  async function relayChannels(track, start, length, signal) {
+  async function relayChannels(track, start, length, signal, quality, vocalsOnly = false) {
     const { buffer } = track;
     const { numberOfChannels, sampleRate } = buffer;
     const slice = (source, from, to) => Array.from({ length: numberOfChannels }, (_, i) =>
@@ -1278,12 +1304,19 @@
     slice(buffer, start, start + length).forEach((samples, i) => input.copyToChannel(samples, i));
     const layers = {};
     for (const key of keys) layers[key] = audio.context.createBuffer(numberOfChannels, length, sampleRate);
-    for (const chunk of stemWindows(length, sampleRate)) {
-      const result = await window.musicSources.separate(slice(input, chunk.start, chunk.end), sampleRate, false);
+    const chunks = stemWindows(length,sampleRate,quality);
+    const prefix = status.textContent;
+    for (const [index,chunk] of chunks.entries()) {
+      const result = await inferStems(slice(input,chunk.start,chunk.end),sampleRate,quality,signal,phase => {
+        if (signal.aborted) return;
+        status.textContent = prefix + " · Part " + (index+1) + "/" + chunks.length + " · " + phase;
+        if (!vocalsOnly) showRelayMessage(status.textContent);
+      });
       signal.throwIfAborted();
       if (!result) throw new Error("Stem separation failed");
       writeStemWindow(input, layers, result, chunk);
     }
+    if (vocalsOnly) return slice(layers.vocals,0,length);
     return keys.flatMap(key => slice(layers[key], 0, length));
   }
 
@@ -1298,6 +1331,7 @@
         const track = loaded[index].track;
         const buffer = track.buffer;
         const { sampleRate, numberOfChannels } = buffer;
+        const quality = stemMode(loaded[index].ui);
         const prepared = new Map();
         let backingLoop;
         for (const phrase of part.phrases) {
@@ -1306,7 +1340,7 @@
           if (phrase.backing) current++;
           const start = Math.min(buffer.length - 1, Math.round(phrase.offset * sampleRate));
           const length = Math.min(buffer.length - start, Math.max(1, Math.round(phrase.length * sampleRate)));
-          const key = `${start}/${length}/${part.rate}/${relay ? "relay" : phrase.backing ? "backing" : "full"}`;
+          const key = `${quality}/${start}/${length}/${part.rate}/${relay ? "relay" : phrase.backing ? "backing" : "full"}`;
           const cached = track.prepared?.get(key);
           if (cached) prepared.set(key, cached);
           if (!prepared.has(key)) {
@@ -1314,7 +1348,7 @@
               status.textContent = `${setLength.value === "remix" ? "Custom remix" : "Stem relay"} · Preparing Deck ${loaded[index].letter} · ${index + 1} of ${loaded.length}`;
               showRelayMessage(status.textContent);
             }
-            let channels = relay ? await relayChannels(track, start, length, signal) : Array.from({ length: numberOfChannels }, (_, channel) =>
+            let channels = relay ? await relayChannels(track, start, length, signal, quality) : Array.from({ length: numberOfChannels }, (_, channel) =>
               buffer.getChannelData(channel).slice(start, start + length));
             signal.throwIfAborted();
             if (phrase.backing && track.stems) {
@@ -1326,7 +1360,12 @@
               channels = backingLoop.channels.map(samples => samples.slice(0, length));
             } else if (phrase.backing) {
               status.textContent = `AI vocal mix · Deck ${loaded[index].letter} · Separating loop ${current} of ${total} locally…`;
-              channels = await window.musicSources.backing(channels, sampleRate);
+              if (quality) {
+                const voice = await relayChannels(track,start,length,signal,quality,true);
+                channels.forEach((samples,c)=>{
+                  for (let i=0;i<samples.length;i++) samples[i]-=0.9*voice[c][i];
+                });
+              } else channels = await window.musicSources.backing(channels, sampleRate);
               signal.throwIfAborted();
               if (!channels) throw new Error("Stem separation failed");
               // A shortened hook can use the beginning of this same estimate.
