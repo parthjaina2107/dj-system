@@ -1,5 +1,5 @@
 "use strict";
-function installTakes(decks, getAudio, busy) {
+function installTakes(decks, getAudio, sampler, busy) {
   const api = window.musicSources.takes;
   const dialog = document.getElementById("takes");
   const el = id => document.getElementById("takes-" + id);
@@ -15,7 +15,7 @@ function installTakes(decks, getAudio, busy) {
     return "Mix · " + new Date(iso).toLocaleString();
   };
   const editor = installTakeEditor({el,dialog,api,range,getAudio,
-    blocked: () => busy() || decks.some(d=>d.voice) ||
+    blocked: () => sampler.active() || busy() || decks.some(d=>d.voice) ||
       document.getElementById("record").getAttribute("aria-pressed")==="true",
     setRange(a,b) {
       start.value = a/take.rate;
@@ -46,6 +46,7 @@ function installTakes(decks, getAudio, busy) {
     const size = frames * take.bits / 4;
     editor.update(valid);
     el("save").disabled = !valid;
+    el("assign").disabled = !valid || frames > take.rate*10;
     el("info").textContent = !valid ? "Choose an end after the start, within this recording." :
       (frames / take.rate).toFixed(2) + " s · " + (size / 1048576).toFixed(2) + " MiB" +
       (size > take.deckLimit ? " · Select up to 128 MiB to load." : busy() ? " · Finish mixing or processing to load." : "");
@@ -151,6 +152,15 @@ function installTakes(decks, getAudio, busy) {
   el("rename").onclick = () => editClip(false);
   name.onkeydown = event => { if (event.key==="Enter") editClip(false); };
   el("star").onclick = () => editClip(true);
+  el("assign").onclick = () => run(async () => {
+    const index = el("pad").selectedIndex;
+    const selection = range();
+    if (!await sampler.assign(index,{...selection,label:title(take)})) {
+      note.textContent = "Could not load the sample. Check the WAV or select a shorter range.";
+      return;
+    }
+    dialog.close();
+  });
   for (const [id,action] of [["save","clip"],["show","reveal"]]) {
     el(id).onclick = () => run(async () => {
       if (!await api(action,range())) throw Error();

@@ -151,6 +151,57 @@ app.whenReady().then(async () => {
     await wait(()=>!wav.hidden && wav.title!==first);
     return first;
   })()`,true);
+  await win.webContents.executeJavaScript(`(async()=>{
+    const $ = id=>document.getElementById(id);
+    const wait = async f=>{
+      for(let i=0;i<500;i++){
+        if(f()) return;
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      throw Error($("takes-note").textContent);
+    };
+    $("takes-open").click();
+    await wait(()=>!$("takes").inert);
+    $("takes-clips").click();
+    await wait(()=>!$("takes").inert);
+    $("takes-pad").selectedIndex=2;
+    $("takes-assign").click();
+    await wait(()=>!$("takes").open);
+    if(!$("sampler").open || !document.querySelector("#sample-pads").textContent.includes("Night / Drop"))
+      throw Error("Assign failed");
+  })()`,true);
+  // A fresh page has no injected oscillator or decks. Only the sampler can reach the WAV.
+  await win.loadFile(path.resolve("index.html"));
+  const sampleFile = await win.webContents.executeJavaScript(`(async()=>{
+    const $ = id=>document.getElementById(id);
+    const wait = async f=>{
+      for(let i=0;i<500;i++){
+        if(f()) return;
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      throw Error(f.toString());
+    };
+    const row = $("sample-pads").children[2];
+    const pad = row.firstElementChild;
+    $("sampler").open=true;
+    await wait(()=>!pad.disabled);
+    if(pad.dataset.live!=="false" || !pad.title.includes("Night / Drop")) throw Error("Unexpected autoplay or missing assignment");
+    $("record").click();
+    await wait(()=>$("record").getAttribute("aria-pressed")==="true");
+    document.body.dispatchEvent(new KeyboardEvent("keydown",{code:"Digit3",shiftKey:true,bubbles:true}));
+    await wait(()=>pad.dataset.live==="true");
+    await wait(()=>pad.dataset.live==="false");
+    $("record").click();
+    await wait(()=>!$("show-take").hidden);
+    pad.click();
+    $("sample-stop").click();
+    if(pad.dataset.live==="true") throw Error("Sample stop");
+    row.lastElementChild.click();
+    if(!pad.disabled || localStorage.getItem("dj.sample.2")) throw Error("Clear pad");
+    return $("show-take").title;
+  })()`,true);
+  const capture = await fs.readFile(sampleFile);
+  assert.ok(capture.subarray(44).some(v=>v),"Silent sampler recording");
   const wav = await fs.readFile(file);
   const labels = await fs.readFile(file.slice(0,-4)+".txt","utf8");
   const times = labels.trim().split("\n").map(line=>Number(line.split("\t")[0]));

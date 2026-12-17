@@ -70,6 +70,13 @@
       <button id="library-files" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z"/></svg>Files &amp; playlists</button>
       <button id="takes-open" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Recordings</button>
       <button id="library-spotify" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h9M3 16h6M18 7v10M23 15l-5 5-5-5"/></svg>Import Spotify playlist</button>
+      <details id="sampler">
+        <summary>Sampler</summary>
+        <div id="sample-pads"></div>
+        <label>Level <input id="sample-level" type="range" min="0" max="100" value="50"></label>
+        <button id="sample-stop">Stop samples</button>
+        <small id="sample-info" role="status">Assign up to 10 s from Recordings. Shift + 1–4 to play.</small>
+      </details>
       <h3>In this mix</h3>
       <p id="library-empty">Loaded tracks will appear here.</p>
       <div id="session-tracks"></div>
@@ -461,6 +468,13 @@
       <small>Pick markers or enter seconds. Loading a selection saves a WAV in Clips. The first four markers become hot cues.</small>
       <p id="takes-info" role="status"></p>
       <footer><button id="takes-show">Show original</button><button id="takes-save">Save clip</button></footer>
+      <div class="take-tools-row" id="takes-sampler">
+        <label for="takes-pad">Sampler · up to 10 s</label>
+        <select id="takes-pad" aria-label="Sampler destination">
+          <option>Pad 1</option><option>Pad 2</option><option>Pad 3</option><option>Pad 4</option>
+        </select>
+        <button id="takes-assign">Assign pad</button>
+      </div>
       <footer id="takes-decks"><strong>Load paused</strong></footer>
     </section>
   </dialog>

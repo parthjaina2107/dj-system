@@ -1241,6 +1241,7 @@
   }
 
   function finishSet(completed) {
+    sampler.stopAll();
     const set = autoSet;
     autoSet = null;
     for (const disconnect of set.effects ?? []) disconnect();
@@ -1826,7 +1827,8 @@
     } catch (err) { finishSet(false); throw err; }
   }
 
-  if (window.musicSources?.takes) installTakes(decks, getAudio, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
+  const sampler = installSampler(getAudio);
+  if (window.musicSources?.takes) installTakes(decks, getAudio, sampler, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   installRecorder(getAudio, status);
   installSets(decks, picker, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   const theme = document.querySelector("#theme");
@@ -1892,6 +1894,7 @@
   });
   playMix.addEventListener("click", async () => {
     if (allLoadedDecksPlaying()) {
+      sampler.stopAll();
       const now = audio.context.currentTime;
       for (const deck of decks) deck.pause(now);
       updateMixButton();

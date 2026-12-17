@@ -129,6 +129,20 @@ async function exercise(seconds) {
     $("#takes-clips").click();
     await until(()=>!$("#takes").inert);
     if ($("#takes-name").value!=="Soundcheck") throw Error("Name not retained");
+    $("#takes-assign").click();
+    await until(()=>!$("#takes").open);
+    const pad = $("#sample-pads button");
+    if (pad.disabled || !pad.title.includes("Soundcheck")) throw Error("Sampler assignment");
+    $("#play-mix").click();
+    await until(()=>decks.every(d=>d.dataset.playing==="true"));
+    pad.click();
+    await until(()=>pad.dataset.live==="true");
+    if (!decks.every(d=>d.dataset.playing==="true")) throw Error("Sampler interrupted decks");
+    $("#play-mix").click();
+    await until(()=>pad.dataset.live==="false" && decks.every(d=>d.dataset.playing!=="true"));
+    await open();
+    $("#takes-clips").click();
+    await until(()=>!$("#takes").inert);
     targets[0].click();
     await until(()=>!$("#takes").open);
     if (decks[0].querySelector("[data-part=title]").textContent!=="Soundcheck" ||
