@@ -1,8 +1,24 @@
-# DJ System 0.9.0
+# DJ System 1.0.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Set assistant
+
+Load tracks on the decks and open **Assistant**. **Queue audio** adds local files for this performance without replacing the manual decks. The queue holds up to 512 MiB of decoded audio in memory. Removing a queued file releases it from the queue. Closing the app clears the queue.
+
+1. Check each BPM and add genre tags from the suggestions. An untagged track can match a genre in its title. The assistant uses local command rules and does not search streaming services or infer a genre from audio.
+2. Enter a request and click **Build preview**. Try “Build a 15-minute Bollywood and EDM set” or “20 minutes high energy”. The supported range is 15 seconds to 60 minutes. Chill, low, medium, party, club, high and festival control section length. Unsupported words or unavailable sources trigger a message.
+3. Use the arrows to reorder tracks or remove a track from the sequence. The preview shows the first pass. Each section starts on the performance grid. Later sections cycle through the order, advancing through tracks when possible and looping short material. A deck can take another track after its previous part ends. The first track sets the tempo, with a 120 BPM fallback. Tracks requiring a speed change beyond 25% play at original speed. Speed changes affect pitch.
+4. Click **Start performance** to begin. The physical deck letters show the playback lanes. Their channel levels and EQ still apply. **Stop set** fades out playback, cancels pending drops and restores the paused manual decks.
+5. During playback, enter “Drop in 10 seconds” and select **Schedule**. The mix dips before the indicated beat and returns to full level on it. Use **Cancel drop** to restore the level early. A new drop replaces the previous one.
+
+For simultaneous layers, separate the tracks on the manual decks first. Try “2 minutes vocals A drums B bass C”. Each named deck plays one prepared part, starting together at its cue or detected beat. The assistant checks the parts and tempo range before starting. Genre tags, the performance queue and assistant commands are temporary. Save manual deck settings through **Sets**.
+
+### Performance checks
+
+Run `npm run test:performance` for a short playback, late stop, stem routing and drop cancellation check. Add `-- --full` for a real-time 15-minute sequence. Start the Windows executable with `--dj-smoke` for eight seconds or `--dj-rehearsal` for an hour of isolated playback. These checks use synthesized tones and muted speaker output. The portable rehearsal drives three looping decks, alternates visuals and records the master. It writes a report under the system temporary folder in a dj-rehearsal directory and removes its test WAV on success.
 
 ## Record a mix
 
