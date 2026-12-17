@@ -77,10 +77,14 @@ async function exportTake(filename, format) {
   return output;
 }
 
-function connectRecorder(window, isMixer) {
+function connectRecorder(window, isMixer, sets) {
   const { app, ipcMain, shell } = require("electron");
   let writer, last, failed, busy = false;
   let pending = Promise.resolve();
+  const takes = require("./takes.cjs").takeLibrary(path.join(app.getPath("music"),"DJ System"),
+    () => writer?.filename, sets, filename => shell.showItemInFolder(filename));
+  ipcMain.handle("mix:takes", (event, action, arg) =>
+    isMixer(event) ? takes(action, arg).catch(() => null) : null);
   const finish = async () => {
     const current = writer;
     writer = null;

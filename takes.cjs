@@ -1,0 +1,103 @@
+"use strict";
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const {randomUUID} = require("node:crypto");
+
+const pattern = /^Mix \d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.wav$/;
+const deckLimit = 128 * 1024 * 1024;
+
+async function inspect(file) {
+  const h = Buffer.alloc(44);
+  const {bytesRead} = await file.read(h,0,44,0);
+  const bits = h.readUInt16LE(34), stride = bits/4;
+  const rate = h.readUInt32LE(24), size = h.readUInt32LE(40);
+  if (bytesRead !== 44 || h.toString("ascii",0,4)!=="RIFF" ||
+      h.toString("ascii",8,16)!=="WAVEfmt " || h.toString("ascii",36,40)!=="data" ||
+      h.readUInt32LE(16)!==16 || h.readUInt16LE(20)!==1 || h.readUInt16LE(22)!==2 ||
+      ![16,24].includes(bits) || rate<8000 || rate>384000 || h.readUInt16LE(32)!==stride ||
+      h.readUInt32LE(28)!==stride*rate || !size || size%stride ||
+      h.readUInt32LE(4)!==size+36 || (await file.stat()).size<44+size) throw Error("Invalid take");
+  return {bits,rate,stride,frames:size/stride,header:h};
+}
+
+async function labels(filename, rate, frames) {
+  try {
+    const name = filename.slice(0,-4)+".txt";
+    const stat = await fs.lstat(name);
+    if (!stat.isFile() || stat.size>1024*1024) return [];
+    const lines = (await fs.readFile(name,"utf8")).split(/\r?\n/);
+    const marks = new Set();
+    for (const line of lines) {
+      const match = /^(\d+(?:\.\d+)?)\t\d+(?:\.\d+)?\tMark \d+$/.exec(line);
+      if (!match) continue;
+      const frame = Math.round(Number(match[1])*rate);
+      if (frame>0 && frame<frames) marks.add(frame);
+    }
+    return [...marks].sort((a,b)=>a-b);
+  } catch { return []; }
+}
+
+async function clip(file, folder, info, start, end) {
+  const size = (end-start)*info.stride;
+  const h = info.header;
+  h.writeUInt32LE(size+36,4);
+  h.writeUInt32LE(size,40);
+  const dir = path.join(folder,"Clips");
+  await fs.mkdir(dir,{recursive:true});
+  const name = path.join(dir,"Clip "+randomUUID()+".wav");
+  const out = await fs.open(name,"wx");
+  try {
+    try {
+      await out.writeFile(h);
+      const block = Buffer.alloc(Math.min(size,1024*1024));
+      for (let i=0;i<size;) {
+        const {bytesRead} = await file.read(block,0,Math.min(size-i,block.length),44+start*info.stride+i);
+        if (!bytesRead) throw Error("Source changed");
+        await out.writeFile(block.subarray(0,bytesRead));
+        i += bytesRead;
+      }
+      await out.sync();
+    } finally { await out.close(); }
+    return name;
+  } catch (error) {
+    await fs.unlink(name).catch(()=>{});
+    throw error;
+  }
+}
+
+function takeLibrary(folder, active, sets, reveal) {
+  async function open(name, fn) {
+    if (typeof name!=="string" || !pattern.test(name)) throw Error("Invalid name");
+    const filename = path.join(folder,name);
+    if (active()===filename || !(await fs.lstat(filename)).isFile()) throw Error("Unavailable");
+    const file = await fs.open(filename,"r");
+    try { return await fn(file,filename,await inspect(file)); }
+    finally { await file.close(); }
+  }
+  return async (action, arg) => {
+    if (action==="list") {
+      const names = await fs.readdir(folder).catch(e=>{if (e.code==="ENOENT") return []; throw e;});
+      const result = [];
+      for (const name of names.filter(n=>pattern.test(n)).sort().reverse()) {
+        const take = await open(name,async (_,file,{rate,bits,frames})=>({
+          name,rate,bits,frames,marks:await labels(file,rate,frames),deckLimit
+        })).catch(()=>null);
+        if (take) result.push(take);
+      }
+      return result;
+    }
+    return open(arg.name,async (file,filename,info)=>{
+      if (action==="reveal") { reveal(filename); return true; }
+      const {start,end} = arg;
+      if (![start,end].every(Number.isSafeInteger) || start<0 || start>=end || end>info.frames)
+        throw Error("Invalid range");
+      if (action!=="clip" && action!=="load") throw Error("Invalid action");
+      if (action==="load" && (end-start)*info.stride>deckLimit) throw Error("Choose a shorter clip");
+      const output = action==="load" && start===0 && end===info.frames ? filename :
+        await clip(file,folder,info,start,end);
+      if (action==="clip") { reveal(output); return true; }
+      return sets.register({kind:"file",filename:output});
+    });
+  };
+}
+module.exports = {takeLibrary};

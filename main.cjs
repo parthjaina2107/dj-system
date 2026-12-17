@@ -22,7 +22,7 @@ function connectMusicSources(window) {
   const isMixer = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
 
   const sets = require("./sets.cjs").connectSets(window, isMixer);
-  require("./recording.cjs").connectRecorder(window, isMixer);
+  require("./recording.cjs").connectRecorder(window, isMixer, sets);
   let processor, requestStems, stemTimer;
   function stopProcessor() {
     const child = processor;

@@ -78,6 +78,7 @@
       "stretch-worker.js",
       "music-picker.js",
       "recording.cjs",
+      "takes.cjs",
       "capture-worklet.js",
       "recorder.js",
       "sets.cjs",
