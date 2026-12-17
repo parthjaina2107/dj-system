@@ -82,6 +82,7 @@
       "takes.cjs",
       "capture-worklet.js",
       "take-editor.js",
+      "sequencer.js",
       "sampler.js",
       "recorder.js",
       "sets.cjs",

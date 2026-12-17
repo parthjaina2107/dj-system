@@ -1,0 +1,156 @@
+"use strict";
+
+function installSequencer(bank,slots,getAudio,info) {
+  const el = key=>document.getElementById("seq-"+key);
+  const dialog = document.getElementById("sequencer");
+  const slot = el("slot"), clock = el("clock"), grid = el("grid"), bars = el("bars");
+  const quick = el("quick"), play = el("play"), note = el("note"), position = el("position");
+  const cells = [], headers = [], labels = [];
+  const controls = [slot,clock,grid,bars,el("clear")];
+  const empty = ()=>Array.from({length:4},()=>Array(16).fill(false));
+  const message = "Select steps, then play a deck with BPM. Changes save on this PC.";
+  let rows, previous, serial = 0, timer, running = false, column = -1;
+
+  function announce(text) {
+    note.textContent = text;
+    if (!dialog.open) info.textContent = text;
+  }
+  function key() { return "dj.sequence.v1."+slot.value; }
+  function save() {
+    try {
+      localStorage.setItem(key(),JSON.stringify({rows,clock:clock.value,grid:grid.value,bars:bars.value}));
+      localStorage.setItem("dj.sequence.slot",slot.value);
+      note.textContent = message;
+    } catch { announce("Storage unavailable. Changes are temporary."); }
+  }
+  function paint() {
+    cells.forEach((row,i)=>row.forEach((cell,j)=>cell.setAttribute("aria-pressed",String(rows[i][j]))));
+    el("undo").disabled = running || !previous;
+  }
+  function restore() {
+    let data;
+    try { data = JSON.parse(localStorage.getItem(key())); } catch {}
+    rows = patternRows(data?.rows,1) ? data.rows : empty();
+    previous = null;
+    clock.value = ["A","B","C"].includes(data?.clock) ? data.clock : "";
+    grid.value = ["beat","now"].includes(data?.grid) ? data.grid : "bar";
+    bars.value = ["2","4"].includes(data?.bars) ? data.bars : "1";
+    note.textContent = message;
+    paint();
+  }
+  function change(next) {
+    previous = rows;
+    rows = next;
+    paint();
+    save();
+  }
+  function mark(next) {
+    if (column===next) return;
+    for (const row of [headers,...cells]) {
+      row[column]?.removeAttribute("data-current");
+      row[next]?.setAttribute("data-current","");
+    }
+    column = next;
+  }
+  function state(on) {
+    running = on;
+    for (const control of controls) control.disabled = on;
+    el("undo").disabled = on || !previous;
+    play.textContent = on ? "■ Stop pattern" : "▶ Play pattern";
+    quick.textContent = on ? "■" : "▶";
+    quick.title = on ? "Stop pattern" : "Play pattern "+slot.value;
+    quick.setAttribute("aria-label",quick.title);
+    for (const button of [play,quick]) button.toggleAttribute("data-running",on);
+    if (!on) {
+      clearInterval(timer);
+      position.textContent = "";
+      mark(-1);
+    }
+  }
+  async function toggle() {
+    const id = ++serial;
+    if (running) {
+      bank.stopPattern();
+      state(false);
+      return announce("Pattern stopped.");
+    }
+    if (!rows.some(row=>row.includes(true))) return announce("Add steps to pattern "+slot.value+" in Sequencer.");
+    const missing = rows.findIndex((row,i)=>row.includes(true) && slots[i].play.disabled);
+    if (missing>=0) return announce("Assign a sample to pad "+(missing+1)+" in Recordings first.");
+    state(true);
+    try {
+      const plan = await bank.sequence(rows,{grid:grid.value,reference:clock.value,bars:Number(bars.value)});
+      if (id!==serial) return;
+      if (!plan) {
+        state(false);
+        return announce("Play a deck with BPM and check the selected clock.");
+      }
+      const context = getAudio().context;
+      announce("Pattern "+slot.value+" · Deck "+plan.deck.letter+" · "+plan.bpm.toFixed(1)+" BPM");
+      function tick() {
+        if (!bank.playing(plan.pattern)) {
+          state(false);
+          return announce("Pattern ended.");
+        }
+        const step = Math.floor((context.currentTime-plan.start)/plan.interval);
+        mark(step<0 ? -1 : step%16);
+        const text = step<0 ? "Queued" : "Bar "+(1+Math.floor(step/16))+" / "+bars.value+" · Step "+(1+step%16);
+        if (position.textContent!==text) position.textContent=text;
+      }
+      timer = setInterval(tick,25);
+      tick();
+    } catch {
+      if (id!==serial) return;
+      bank.stopPattern();
+      state(false);
+      announce("Could not play the pattern.");
+    }
+  }
+
+  const board = el("steps");
+  board.append(document.createElement("span"));
+  for (let j=0;j<16;j++) {
+    const head = document.createElement("small");
+    head.textContent = j+1;
+    headers.push(head);
+    board.append(head);
+  }
+  for (let i=0;i<4;i++) {
+    const label = document.createElement("span");
+    board.append(label);
+    labels.push(label);
+    const row = [];
+    cells.push(row);
+    for (let j=0;j<16;j++) {
+      const cell = document.createElement("button");
+      cell.dataset.lane = i;
+      if (j%4===0) cell.dataset.beat = "";
+      cell.setAttribute("aria-label","Pad "+(i+1)+", step "+(j+1));
+      cell.onclick = ()=>{
+        const next = rows.map(r=>r.slice());
+        next[i][j] = !next[i][j];
+        change(next);
+      };
+      row.push(cell);
+      controls.push(cell);
+      board.append(cell);
+    }
+  }
+  for (const input of [clock,grid,bars]) input.onchange = save;
+  slot.onchange = ()=>{restore();save();state(false);};
+  el("clear").onclick = ()=>change(empty());
+  el("undo").onclick = ()=>{ rows=previous; previous=null; paint(); save(); };
+  el("open").onclick = ()=>{
+    labels.forEach((label,i)=>label.title=label.textContent=!slots[i].play.disabled && slots[i].saved ?
+      (i+1)+" · "+slots[i].saved.label : (i+1)+" · Empty");
+    dialog.showModal();
+  };
+  el("close").onclick = ()=>dialog.close();
+  quick.onclick = play.onclick = toggle;
+  try {
+    const last = localStorage.getItem("dj.sequence.slot");
+    if (["A","B","C","D"].includes(last)) slot.value=last;
+  } catch {}
+  restore();
+  state(false);
+}

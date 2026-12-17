@@ -12,6 +12,7 @@
   <script defer src="music-picker.js"></script>
   <script defer src="sets.js"></script>
   <script defer src="take-editor.js"></script>
+  <script defer src="sequencer.js"></script>
   <script defer src="sampler.js"></script>
   <script defer src="recorder.js"></script>
   <script defer src="stage.js"></script>
@@ -86,6 +87,10 @@
         </div>
         <div id="sample-pads"></div>
         <label>Level <input id="sample-level" type="range" min="0" max="100" value="50"></label>
+        <div class="seq-quick">
+          <button id="seq-open">Sequencer</button>
+          <button id="seq-quick" title="Play saved pattern" aria-label="Play saved pattern">▶</button>
+        </div>
         <button id="sample-stop">Stop samples</button>
         <small id="sample-info" role="status">Assign up to 10 s from Recordings. Shift + 1–4 to play.</small>
       </details>
@@ -445,6 +450,22 @@
       </details>
     </article>
   </template>
+  <dialog id="sequencer" aria-labelledby="seq-title">
+    <header><h2 id="seq-title">Step sequencer</h2><button id="seq-close">Close</button></header>
+    <div class="seq-tools">
+      <label>Pattern<select id="seq-slot"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+      <label>Clock<select id="seq-clock"><option value="">Auto</option><option value="A">Deck A</option><option value="B">Deck B</option><option value="C">Deck C</option></select></label>
+      <label>Launch<select id="seq-grid"><option value="bar">Next bar</option><option value="beat">Next beat</option><option value="now">Instant</option></select></label>
+      <label>Length<select id="seq-bars"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option></select></label>
+    </div>
+    <div id="seq-steps"></div>
+    <p id="seq-note" role="status">Select steps, then play a deck with BPM. Patterns save on this PC.</p>
+    <footer>
+      <button id="seq-clear">Clear grid</button><button id="seq-undo" disabled>Undo</button>
+      <output id="seq-position"></output>
+      <button id="seq-play">▶ Play pattern</button>
+    </footer>
+  </dialog>
   <dialog id="takes" aria-labelledby="takes-title">
     <header><h2 id="takes-title">Recordings</h2><button id="takes-close">Close</button></header>
     <div class="take-tools-row">

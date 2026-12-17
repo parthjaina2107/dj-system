@@ -201,6 +201,29 @@ app.whenReady().then(async () => {
     decks[2].querySelector("[data-part=play]").click();
     await wait(()=>pad.dataset.live==="false");
     if(decks[0].dataset.playing!=="true" || decks[1].dataset.playing!=="true") throw Error("Other decks stopped");
+    $("seq-open").click();
+    const cells = [...$("seq-steps").querySelectorAll("button")];
+    if(cells.length!==64) throw Error("Sequencer grid");
+    cells[0].click();
+    $("seq-play").click();
+    if(!$("seq-note").textContent.includes("pad 1")) throw Error("Missing pad guard");
+    $("seq-clear").click();
+    cells[32].click();
+    cells[40].click();
+    $("seq-clear").click();
+    $("seq-undo").click();
+    change($("seq-grid"),"beat");
+    change($("seq-clock"),"A");
+    change($("seq-bars"),"2");
+    change($("seq-slot"),"B");
+    if(cells[32].getAttribute("aria-pressed")!=="false") throw Error("Pattern slot leak");
+    change($("seq-slot"),"A");
+    $("seq-play").click();
+    await wait(()=>$("seq-position").textContent.includes("Bar 1"));
+    if(!cells[32].disabled || pad.dataset.clock!=="A") throw Error("Sequencer clock or lock");
+    $("seq-close").click();
+    $("seq-quick").click();
+    if(pad.dataset.live==="true" || $("seq-quick").hasAttribute("data-running")) throw Error("Stop pattern");
     for(const deck of decks.slice(0,2)) deck.querySelector("[data-part=play]").click();
   })()`,true);
   // A fresh page has no injected oscillator or decks. Only the sampler can reach the WAV.
@@ -214,6 +237,9 @@ app.whenReady().then(async () => {
       }
       throw Error(f.toString());
     };
+    const restored = $("seq-steps").querySelectorAll('[aria-pressed="true"]');
+    if(restored.length!==2 || $("seq-clock").value!=="A" || $("seq-bars").value!=="2" ||
+       $("seq-play").hasAttribute("data-running")) throw Error("Pattern recall");
     const row = $("sample-pads").children[2];
     const pad = row.firstElementChild;
     $("sampler").open=true;

@@ -272,6 +272,7 @@ function installSampler(getAudio,decks) {
       }
     }
   });
+  installSequencer(bank,slots,getAudio,info);
   level.oninput = () => bank.level(level.valueAsNumber/100);
   document.getElementById("sample-stop").onclick = bank.stopAll;
   document.addEventListener("keydown",event=>{

@@ -146,7 +146,17 @@ async function exercise(seconds) {
     await until(()=>pad.dataset.live==="true");
     if (pad.dataset.clock!=="B") throw Error("Wrong sampler clock");
     await until(()=>pad.textContent.includes("2/4"));
-    if (!decks.every(d=>d.dataset.playing==="true")) throw Error("Sampler interrupted decks");
+    $("#sample-stop").click();
+    $("#seq-open").click();
+    const cells = [...$("#seq-steps").querySelectorAll("button")];
+    for (const n of [0,3,6,10,15]) cells[n].click();
+    $("#seq-clock").value = "B";
+    $("#seq-grid").value = "beat";
+    $("#seq-play").click();
+    await until(()=>$("#seq-position").textContent.includes("Bar 1"));
+    if (pad.dataset.clock!=="B" || !$("#seq-steps [data-current]")) throw Error("Pattern failed");
+    $("#seq-close").click();
+        if (!decks.every(d=>d.dataset.playing==="true")) throw Error("Sampler interrupted decks");
     $("#play-mix").click();
     await until(()=>pad.dataset.live==="false" && decks.every(d=>d.dataset.playing!=="true"));
     await open();
