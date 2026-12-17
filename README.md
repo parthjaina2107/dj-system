@@ -1,4 +1,4 @@
-# DJ System 1.5.0
+# DJ System 1.6.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -61,6 +61,15 @@ Click **Rec** to start recording the stereo master after compression. Click the 
 **Pause** leaves the decks and live output running. **Resume** continues in the same file. Both sides of the join have a 5 ms fade to reduce clicks. **Mark** saves a numbered timestamp beside the WAV in a tab-separated .txt file compatible with Audacity labels. Timestamps follow recorded samples and exclude paused time. Click the timer to finish even while paused.
 
 **WAV** reveals the latest completed take. **MP3** converts that take to a 320 kbps file beside it. **FLAC** saves a lossless compressed copy at the recorded bit depth. Both exports need ffmpeg.exe on PATH, with libmp3lame for MP3. Existing exports are never overwritten. The original WAV remains available if conversion fails.
+
+## Reuse a recording
+
+Open **My library → Recordings** to browse completed DJ System WAVs in **Music / DJ System**. The list uses the original filenames and shows the newest first. **Show original** opens Explorer. Active recordings are excluded.
+
+- Pick **From** and **To** markers or enter seconds. **Save clip** writes a new WAV in **Music / DJ System / Clips** with the same sample rate and bit depth. It leaves the original unchanged and works without FFmpeg.
+- **Load paused** replaces the selected paused deck. Stop Auto DJ and wait for stem processing or other imports to finish. Loading a whole take uses the original file. Loading part of it saves a separate clip so saved sets can reopen it later. Keep that file in place.
+- The first four markers within the selection become hot cues relative to the start. The end marker is excluded. Keep the original .txt label file beside the WAV for marker selection.
+- Deck imports are limited to 128 MiB of PCM per selection to manage decoding memory. For longer recordings select a smaller section or use **Save clip**, which copies blocks directly to disk.
 
 ## Save and reopen a set
 

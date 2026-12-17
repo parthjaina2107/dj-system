@@ -88,6 +88,29 @@ async function exercise(seconds) {
   }
   $("#record").click();
   await until(()=>!$("#show-take").hidden);
+  if (seconds===8) {
+    const open = async () => {
+      $("#takes-open").click();
+      await until(()=>!$("#takes-editor").hidden && !$("#takes").inert);
+    };
+    await open();
+    const targets = [...document.querySelectorAll("#takes-decks button")];
+    if (targets.length!==3 || targets.some(b=>!b.disabled)) throw Error("Playing deck not protected");
+    $("#takes-close").click();
+    $("#play-mix").click();
+    await until(()=>decks.every(d=>d.dataset.playing!=="true"));
+    for (const [i,button] of targets.entries()) {
+      await open();
+      if (i===2) {
+        $("#takes-from").selectedIndex = 1;
+        $("#takes-from").dispatchEvent(new Event("change"));
+      }
+      button.click();
+      await until(()=>!$("#takes").open);
+      if (decks[i].dataset.playing==="true" || !decks[i].querySelector("[data-part=title]").textContent.includes("Mix") ||
+          !decks[i].querySelector("[data-part=hotCues] [data-set=true]")) throw Error("Failed to reload take");
+    }
+  }
   return {file:$("#show-take").title, draws, samples};
 }
 
