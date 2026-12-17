@@ -48,6 +48,20 @@ async function render(stop,bass,phrase) {
     deck.querySelector('[data-part="beat"]').click();
   }
   await wait(()=>!$("#auto-dj").disabled);
+  if (!phrase) {
+    const setKey=(deck,value)=>{
+      const key=deck.querySelector('[data-part="key"]');
+      key.value=value;
+      key.dispatchEvent(new Event("change"));
+    };
+    setKey(decks[1],1);
+    setKey(decks[2],7);
+    $("#smart-order").click();
+    if (!/A .*→ C .*→ B /.test($("#blend-plan").textContent)) throw Error("Unexpected smart order");
+    $("#smart-order").click();
+    setKey(decks[1],0);
+    setKey(decks[2],0);
+  }
   const preview=$("#blend-plan").textContent;
   if(starts.length)throw Error("Preview started playback");
   $("#auto-dj").click();
@@ -67,6 +81,9 @@ async function render(stop,bass,phrase) {
     const join=data.subarray(edge-480,edge+1);
     return {before,min:Math.min(...join)/before,max:Math.max(...join)/before};
   }
+  if (decks.some(d=>d.querySelector('[data-part="tempo"]').valueAsNumber!==0 ||
+    d.querySelector('[data-part="low"]').valueAsNumber!==0) || $("#smart-order").disabled)
+    throw Error("Manual controls were not restored");
   const rms=t=>{
     let energy=0;
     const start=Math.round((starts[0]+t)*rate);

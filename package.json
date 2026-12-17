@@ -23,7 +23,8 @@
     "test:monitor": "electron checks/monitor.cjs",
     "test:midi": "electron checks/midi.cjs",
     "test:scratch": "electron checks/scratch.cjs",
-    "test:transitions": "electron checks/transitions.cjs"
+    "test:transitions": "electron checks/transitions.cjs",
+    "demo:mix": "electron checks/mix-demo.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
