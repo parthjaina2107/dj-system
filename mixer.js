@@ -1826,6 +1826,7 @@
     } catch (err) { finishSet(false); throw err; }
   }
 
+  if (window.musicSources?.takes) installTakes(decks, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   installRecorder(getAudio, status);
   installSets(decks, picker, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   const theme = document.querySelector("#theme");

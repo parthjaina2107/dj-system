@@ -9,7 +9,9 @@ app.whenReady().then(async () => {
   app.setPath("music",dir);
   const win = new BrowserWindow({show:false, webPreferences:{partition:"capture",preload:path.resolve("preload.cjs"),backgroundThrottling:false,autoplayPolicy:"no-user-gesture-required"}});
   win.webContents.setAudioMuted(true);
-  connectRecorder(win,e=>e.sender===win.webContents);
+  const isMixer = e=>e.sender===win.webContents;
+  const store = require("../sets.cjs").connectSets(win,isMixer);
+  connectRecorder(win,isMixer,store);
   await win.loadFile(path.resolve("index.html"));
   const file = await win.webContents.executeJavaScript(`(async () => {
     window.AudioContext = class extends AudioContext {
@@ -48,6 +50,24 @@ app.whenReady().then(async () => {
     rec.click();
     const wav = document.querySelector("#show-take");
     await wait(()=>!wav.hidden);
+    const $ = id=>document.getElementById("takes-"+id);
+    for (let i=0;i<3;i++) {
+      $("open").click();
+      await wait(()=>!$("editor").hidden && !document.getElementById("takes").inert);
+      if ($("list").value === "" || $("list").selectedOptions[0].text.includes("Invalid")) throw Error("Take date");
+      if (i===2) {
+        $("from").selectedIndex=1;
+        $("from").dispatchEvent(new Event("change"));
+        $("to").selectedIndex=2;
+        $("to").dispatchEvent(new Event("change"));
+      }
+      $("decks").children[i+1].click();
+      await wait(()=>!document.getElementById("takes").open);
+      const deck = document.querySelectorAll(".deck")[i];
+      if (deck.dataset.playing==="true" || !deck.querySelector('[data-part="title"]').textContent.includes("Mix") ||
+          deck.querySelectorAll('[data-part="hotCues"] [data-set="true"]').length!==(i===2?1:2))
+        throw Error("Take, pads or paused state on deck " + i);
+    }
     return wav.title;
   })()`,true);
   const wav = await fs.readFile(file);
@@ -64,6 +84,11 @@ app.whenReady().then(async () => {
   assert.ok(decoded.equals(wav.subarray(44)));
   assert.equal(wav.readUInt32LE(40),wav.length-44);
   assert.ok(wav.subarray(44).some(x=>x));
+  const clips = path.join(path.dirname(file),"Clips");
+  const [clip] = await fs.readdir(clips);
+  const rate = wav.readUInt32LE(24);
+  const [a,b] = times.map(s=>44+Math.round(s*rate)*6);
+  assert.ok((await fs.readFile(path.join(clips,clip))).subarray(44).equals(wav.subarray(a,b)));
   const mp3 = await exportMp3(file);
   assert.ok((await fs.stat(mp3)).size>10000);
   await fs.rm(dir,{recursive:true});

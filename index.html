@@ -66,6 +66,7 @@
       </div>
       <h3>Your music</h3>
       <button id="library-files" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z"/></svg>Files &amp; playlists</button>
+      <button id="takes-open" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Recordings</button>
       <button id="library-spotify" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h9M3 16h6M18 7v10M23 15l-5 5-5-5"/></svg>Import Spotify playlist</button>
       <h3>In this mix</h3>
       <p id="library-empty">Loaded tracks will appear here.</p>
@@ -423,6 +424,21 @@
       </details>
     </article>
   </template>
+  <dialog id="takes" aria-labelledby="takes-title">
+    <header><h2 id="takes-title">Recordings</h2><button id="takes-close">Close</button></header>
+    <p id="takes-note" role="status"></p>
+    <section hidden id="takes-editor">
+      <select id="takes-list" aria-label="Recorded mix"></select>
+      <div class="take-range">
+        <label>From<select id="takes-from"></select><input aria-label="Start in seconds" id="takes-start" type="number" min="0" step="any"></label>
+        <label>To<select id="takes-to"></select><input aria-label="End in seconds" id="takes-end" type="number" min="0" step="any"></label>
+      </div>
+      <small>Pick markers or enter seconds. Loading a selection saves a WAV in Clips. The first four markers become hot cues.</small>
+      <p id="takes-info" role="status"></p>
+      <footer><button id="takes-show">Show original</button><button id="takes-save">Save clip</button></footer>
+      <footer id="takes-decks"><strong>Load paused</strong></footer>
+    </section>
+  </dialog>
   <dialog id="sets-dialog" aria-labelledby="sets-title">
     <header><h2 id="sets-title">My sets</h2><button id="sets-close">Done</button></header>
     <div class="sets-actions">

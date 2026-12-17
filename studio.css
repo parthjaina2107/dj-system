@@ -380,6 +380,20 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 :root[data-theme=midnight] .room-glow { display:none; }
 @media (max-width:920px) { .stage-header { flex-wrap:wrap; } .stage-tools { gap:5px; } }
 
+#takes { width:min(510px,92vw); max-height:85vh; overflow:auto; border:1px solid #ffffff52; border-radius:22px; padding:24px; color:white; background:linear-gradient(145deg,#453a82,#15142d 85%); }
+#takes::backdrop { background:#08062099; }
+#takes :is(header,footer,.take-range) { display:flex; align-items:center; gap:10px; }
+#takes header, #takes footer { justify-content:space-between; }
+#takes :is(select,input,button) { color:white; border:1px solid #ffffff36; border-radius:10px; padding:9px; background:#ffffff12; }
+#takes :is(select,input) { display:block; width:100%; margin-top:7px; }
+#takes option { background:#242340; }
+#takes label { flex:1; min-width:0; }
+#takes :is(.take-range,p,footer) { margin-top:16px; }
+#takes :is(small,p,label) { font-size:13px; line-height:1.5; }
+#takes small { display:block; margin-top:10px; color:#ddd8ff; }
+#takes p { color:#a7f4e2; }
+#takes #takes-save, #takes-decks button { background:#7455d8; padding-inline:20px; }
+#takes button:hover:enabled { background:#916ced; }
 #sets-dialog { width:min(540px,90vw); max-height:80vh; border:1px solid #ffffff52; background:linear-gradient(140deg,#393568,#16152f); color:white; border-radius:22px; padding:24px; }
 #sets-dialog header, #sets-dialog .sets-actions, #sets-decks > div, #sets-favorites > div { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
 #sets-dialog :is(h2,span) { margin-right:auto; overflow-wrap:anywhere; }
