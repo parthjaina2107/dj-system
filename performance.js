@@ -53,6 +53,7 @@ const PerformancePlan = (() => {
     }
     if (!tracks.length) throw Error("Load audio before building a set.");
     for (const t of tracks) {
+      if (t.bpm != null && !(t.bpm >= 40 && t.bpm <= 300)) throw Error("BPM must be between 40 and 300.");
       if (!(t.duration - t.offset >= 1)) throw Error(t.title + " needs at least one second after its cue.");
     }
   }

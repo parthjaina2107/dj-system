@@ -400,6 +400,7 @@
     }
 
     async importTrack(read, current = () => true) {
+      if (autoSet?.performance) throw Error("Stop the performance before replacing a deck.");
       const version = ++this.loadVersion;
       const valid = () => version === this.loadVersion && current();
       this.ui.loadLabel.textContent = "Loading…";
@@ -601,7 +602,7 @@
       const context = audio.context;
       const source = context.createBufferSource();
       const manual = !phrase && !autoSet;
-      source.buffer = phrase?.rendered ?? this.track.buffer;
+      source.buffer = phrase?.performanceBuffer ?? phrase?.rendered ?? this.track.buffer;
       source.loop = this.loop;
       if (phrase) {
         source.loop = true;
@@ -646,6 +647,7 @@
         this.voice = null;
         this.renderPosition();
         this.renderTransport();
+        if (autoSet?.performance) autoSet.advance(this);
         if (autoSet && autoSet.every(item => !item.deck.voice)) {
           finishSet(true);
           return;
@@ -931,9 +933,10 @@
     analyser.minDecibels = -82;
     analyser.maxDecibels = -14;
     analyser.smoothingTimeConstant = 0.33;
-    mixBus.connect(master).connect(compressor).connect(analyser).connect(context.destination);
+    const dropGain = context.createGain();
+    mixBus.connect(dropGain).connect(master).connect(compressor).connect(analyser).connect(context.destination);
     audio = {
-      context, mixBus, master, analyser,
+      context, mixBus, master, analyser, dropGain,
       meterSamples: new Float32Array(analyser.fftSize),
       spectrum: new Uint8Array(analyser.frequencyBinCount),
       hzPerBin: context.sampleRate / analyser.fftSize
@@ -1075,6 +1078,7 @@
 
   function renderFrame(timestamp) {
     if (autoSet) {
+      if (autoSet.performance) assistant.tick(autoSet, audio.context.currentTime);
       const active = autoSet.filter(item => item.deck.audible).map(item => item.deck.letter).join(" + ");
       if (active !== autoSet.active) {
         autoSet.active = active;
@@ -1083,7 +1087,7 @@
         if (active) status.textContent = "Auto DJ · " + active;
       }
       if (autoSet) {
-        const next = autoSet.find(item => item.start > audio.context.currentTime);
+        const next = autoSet.filter(item => item.start > audio.context.currentTime).sort((a,b) => a.start-b.start)[0];
         const remaining = next && Math.ceil(next.start - audio.context.currentTime);
         const label = next ? `Next · Deck ${next.deck.letter} in ${remaining}s`
           : autoSet.mashup ? `Mashup · ${active} · ${Math.round(autoSet.tempo)} BPM`
@@ -1172,6 +1176,7 @@
     const now = audio.context.currentTime;
     for (const { deck, originalRate } of set) {
       deck.pause(now);
+      if (set.performance) set.restore(deck);
       // Hold the automated level while the sources fade out. Jumping to
       // unity here would briefly amplify the last samples of every deck.
       deck.channel.fader.gain.cancelAndHoldAtTime(now);
@@ -1193,6 +1198,12 @@
     autoButton.setAttribute("aria-pressed", "false");
     autoButton.title = "Start the selected Auto DJ mode";
     status.textContent = completed ? "Auto DJ finished the set." : "Auto DJ stopped. Manual controls are ready.";
+    if (set.performance) {
+      audio.dropGain.gain.cancelAndHoldAtTime(now);
+      audio.dropGain.gain.setTargetAtTime(1, now, 0.006);
+      assistant.end();
+      refreshPhrases();
+    }
     if (set.plan?.relay || set.plan?.routes) showRelayMessage(status.textContent);
     updateMixButton();
   }
@@ -1539,6 +1550,120 @@
       updateMixButton();
     }
   });
+
+  const assistant = installAssistant({
+    decks, context: () => getAudio().context,
+    busy: () => Boolean(autoSet || startingSet || stemJob || decks.some(d => d.loading || d.worker)),
+    play: startPerformance, stop: () => { if (autoSet?.performance) finishSet(false); },
+    drop: scheduleDrop
+  });
+
+  function scheduleDrop(delay) {
+    const set = autoSet;
+    if (!set?.performance) return;
+    const now = audio.context.currentTime;
+    if (delay !== null && !delay) throw Error("Try Drop in 10 seconds.");
+    const drop = delay && PerformancePlan.dropTime(now,set.origin,set.tempo,delay);
+    if (drop && drop.time >= set.origin + set.performance.duration)
+      throw Error("Drop is beyond the end of the set.");
+    const gain = audio.dropGain.gain;
+    gain.cancelAndHoldAtTime(now);
+    gain.setTargetAtTime(1,now,0.006);
+    if (drop) {
+      const start = Math.max(now + 0.04, drop.time - drop.beat * 2);
+      gain.setValueAtTime(1,start);
+      gain.linearRampToValueAtTime(0.08,drop.time - 0.03);
+      gain.linearRampToValueAtTime(1,drop.time);
+    }
+    set.drop = drop;
+    document.querySelector("#cancel-drop").hidden = !drop;
+    document.querySelector("#drop-note").textContent = drop
+      ? "Beat " + drop.index + " · " + (drop.time - set.origin).toFixed(2) + "s" : "Drop cancelled";
+  }
+
+  // Swap only the performance view. Manual cues, separation and rates survive the set.
+  function showSource(deck, state) {
+    const {ui} = deck;
+    Object.assign(deck,state);
+    const t = deck.track;
+    setCover(ui.vinyl.firstElementChild,t);
+    deck.root.dataset.loaded = Boolean(t);
+    ui.emptyAction.hidden = Boolean(t);
+    ui.title.title = t?.title || "";
+    ui.subtitle.title = t?.subtitle || "";
+    ui.phrase.textContent = "";
+    ui.waveform.style.removeProperty("--drop-position");
+    ui.waveform.style.removeProperty("--phrase-length");
+    ui.title.textContent = t?.title || "No track loaded";
+    ui.subtitle.textContent = t?.subtitle || "Drop a file or select the record";
+    ui.credits.hidden = !t?.credits;
+    ui.seek.max = deck.duration || 1;
+    ui.duration.textContent = formatTime(deck.duration);
+    ui.bpm.value = deck.manualBpm ?? "";
+    ui.bpm.placeholder = t?.beat ? t.beat.bpm.toFixed(1) : "—";
+    deck.drawWaveform();
+    deck.renderPosition();
+  }
+
+  async function startPerformance(plan) {
+    const { context } = getAudio();
+    await context.resume();
+    if (autoSet || startingSet || stemJob || decks.some(d => d.loading || d.worker)) throw Error("Wait for the decks to be ready.");
+    const saved = new Map();
+    const set = decks.map(deck => {
+      deck.pause(context.currentTime);
+      const {track,peaks,cue,hasCue,manualBpm,position,loop} = deck;
+      saved.set(deck,{track,peaks,cue,hasCue,manualBpm,position,loop});
+      return {deck,originalRate:deck.rate,start:-1};
+    });
+    set.performance = plan;
+    set.mashup = true;
+    set.tempo = plan.bpm;
+    set.restore = deck => showSource(deck,saved.get(deck));
+    const queues = decks.map((_,i) => plan.events.filter(e=>e.lane===i));
+    const peaks = new Map(set.map(({deck})=>[deck.track,deck.peaks]));
+    set.advance = deck => {
+      const lane = decks.indexOf(deck);
+      const step = queues[lane].shift();
+      if (!step) { set[lane].start = -1; return; }
+      const t = step.track;
+      const start = set.origin + step.start;
+      const end = set.origin + step.end;
+      if (start < context.currentTime) {
+        if (step.start === 0) throw Error("Start missed. Please try again.");
+        finishSet(false);
+        status.textContent = "Performance stopped. Missed the next cue.";
+        return;
+      }
+      if (!peaks.has(t.audio)) peaks.set(t.audio,waveformPeaks(t.audio.buffer));
+      showSource(deck,{track:t.audio,peaks:peaks.get(t.audio),cue:t.offset,hasCue:t.cued,
+        manualBpm:t.bpm,position:step.offset,loop:false});
+      deck.setRate(step.rate);
+      set[lane].start = start;
+      const phrase = {start:0,offset:step.offset,length:step.length,
+        performanceBuffer:step.part === "full" ? t.audio.buffer : t.stems[step.part]};
+      deck.startVoice(start,step.offset,t.duration,phrase,end);
+      deck.voice.phrases = [phrase];
+      deck.voice.origin = start;
+      const gain = deck.channel.fader.gain;
+      gain.cancelScheduledValues(context.currentTime);
+      gain.setValueAtTime(0,start);
+      gain.linearRampToValueAtTime(1,start+step.fadeIn);
+      gain.setValueAtTime(1,end-step.fadeOut);
+      gain.linearRampToValueAtTime(0,end);
+    };
+    autoSet = set;
+    lockMixControls(true);
+    try {
+      set.origin = context.currentTime + 0.25;
+      for (const deck of decks) set.advance(deck);
+      autoButton.textContent = "Stop set";
+      autoButton.setAttribute("aria-pressed","true");
+      autoButton.title = "Stop performance";
+      updateStageBpm();
+      updateMixButton();
+    } catch (err) { finishSet(false); throw err; }
+  }
 
   installRecorder(getAudio, status);
   installSets(decks, picker, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));

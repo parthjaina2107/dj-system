@@ -16,6 +16,8 @@
   <script defer src="mashup.js"></script>
   <script defer src="stems.js"></script>
   <script defer src="stem-cache.js"></script>
+  <script defer src="performance.js"></script>
+  <script defer src="assistant.js"></script>
   <script defer src="mixer.js"></script>
 </head>
 <body>
@@ -27,6 +29,7 @@
         <h1>DJ System</h1>
       </div>
       <div class="take-tools">
+        <button id="assistant">Assistant</button>
         <button id="sets-button">Sets</button>
         <button id="record" aria-pressed="false" title="Start or stop master recording">● Rec</button>
         <button id="show-take" hidden>WAV</button>
@@ -126,6 +129,16 @@
         <div class="relay-line" aria-hidden="true"><i></i></div>
       </div>
     </section>
+    <div id="live-plan" hidden>
+      <strong id="plan-clock"></strong>
+      <form id="drop-form">
+        <input id="drop-command" aria-label="Drop command" value="Drop in 10 seconds">
+        <button>Schedule</button>
+        <button type="button" id="cancel-drop" hidden>Cancel drop</button>
+      </form>
+      <span id="drop-note" role="status"></span>
+      <button id="stop-plan">Stop set</button>
+    </div>
     <section id="decks" class="decks" aria-label="Track decks"></section>
 
     <footer class="session-footer">
@@ -369,6 +382,21 @@
     <h3>Favorites</h3>
     <div id="sets-favorites"></div>
     <input type="file" accept="audio/*" id="sets-relink" hidden>
+  </dialog>
+  <dialog id="planner" aria-labelledby="planner-title">
+    <header><h2 id="planner-title">Set assistant</h2><button id="close-plan">Close</button></header>
+    <p>Choose a duration, style and energy. Try “15 min Bollywood and EDM, high energy” or “2 min vocals A drums B bass C” with prepared stems.</p>
+    <form id="plan-form">
+      <input id="request" aria-label="Set request" value="Build a 15-minute party set" required maxlength="180">
+      <button>Build preview</button>
+    </form>
+    <header><h3>Tracks</h3><label>Queue audio <input id="queue-files" type="file" accept="audio/*" multiple></label></header>
+    <datalist id="styles"></datalist>
+    <div id="plan-inputs"></div>
+    <p>Tag genres and check BPM. Tempo changes affect pitch. Extra files stay in memory for this session.</p>
+    <div id="plan-output"></div>
+    <p id="plan-note" role="status"></p>
+    <button id="run-plan" disabled>Start performance</button>
   </dialog>
 </body>
 </html>
