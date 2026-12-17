@@ -1,8 +1,22 @@
-# DJ System 1.0.0
+# DJ System 1.1.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Performance pads and deck effects
+
+Open **Performance pads** under the channel level on any deck. Click an empty pad to store the current playhead position. Click a filled pad to jump back. A paused deck stays paused. Shift-click a pad or tick **Clear next** and select a pad to erase it. **Sets → Save set** keeps all four cues per deck, including a cue at zero. Earlier sets open with empty pads.
+
+- **Repeat** loops a region starting on the current grid interval. Choose ¼, ½, 1, 2, 4, 8 or 16 beats. Press Repeat again to continue from the audible position. **Loop** in the transport still repeats the entire track.
+- **Roll** repeats while held. Release to catch up with the original timeline. Mouse, touch and the Space or Enter key on the focused button work. Losing focus also releases the roll.
+- Both controls require playback and a BPM. Set BPM and mark the beat manually if the grid is off. Shorten the interval near the end of a song.
+
+Open **Deck FX** while playing. Choose one of Echo (one beat with feedback), Delay (half a beat), Reverb or Flanger. **Amount** blends the effect with the dry signal. Select the effect again to bypass it. **Bass cut** can run alongside it and reduces bass for four beats starting at the next beat. Press it again to cancel. Timing uses playback speed and BPM at activation, with a 120 BPM fallback.
+
+**Reset FX** fades out the effect, clears feedback and restores bass. Pausing, replacing the track and starting an automatic set also clear live effects. The master recording includes the effects. Active effects, rolls and short loops are temporary.
+
+Run `npm run test:pads`, `npm run test:effects` and `npm run test:sets` to check loop timing, roll release, bypass, bass recovery and saved hot cues.
 
 ## Set assistant
 
