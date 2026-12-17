@@ -36,11 +36,17 @@ async function createWriter(folder, rate, bits = 16) {
   await fs.mkdir(folder, { recursive: true });
   const filename = path.join(folder, "Mix " + new Date().toISOString().replace(/[:.]/g, "-") + ".wav");
   const file = await fs.open(filename, "wx");
-  let bytes = 0;
+  let bytes = 0, markers = 0, labels;
   try { await writeAll(file, header(rate, 0, bits), 0); }
   catch (e) { await file.close(); throw e; }
   return {
     filename, file,
+    async mark() {
+      const time = (bytes / (bits / 4) / rate).toFixed(6);
+      labels ??= await fs.open(filename.slice(0,-4) + ".txt", "wx");
+      await labels.writeFile(time + "\t" + time + "\tMark " + (markers + 1) + "\n");
+      return ++markers;
+    },
     async append(samples) {
       const Type = bits === 24 ? Uint8Array : Int16Array;
       if (!(samples instanceof Type) || samples.byteLength % (bits / 4) || samples.byteLength > 196608 ||
@@ -57,7 +63,7 @@ async function createWriter(folder, rate, bits = 16) {
         await writeAll(file, header(rate, bytes, bits), 0);
         await file.sync();
         return filename;
-      } finally { await file.close(); }
+      } finally { await Promise.all([file.close(), labels?.close()]); }
     }
   };
 }
@@ -100,6 +106,7 @@ function connectRecorder(window, isMixer) {
       }
       if (action === "stop") return finish();
       if (action === "show" && last) return shell.showItemInFolder(last);
+      if (action === "mark" && writer && !failed) return writer.mark().catch(() => false);
       if (action !== "pcm" || !writer || failed) return false;
       await writer.append(value);
       return true;

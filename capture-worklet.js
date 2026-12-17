@@ -4,10 +4,19 @@ class MasterCapture extends AudioWorkletProcessor {
     super();
     this.high = options?.processorOptions?.bits === 24;
     this.allocate();
+    this.ramp = Math.round(sampleRate * 0.005);
+    this.level = this.ramp;
+    this.paused = false;
     this.used = this.pending = 0;
     this.port.onmessage = ({ data }) => {
       if (data === "ack") this.pending--;
-      else if (!this.done) this.stop(data);
+      else if (!this.done) {
+        if (data === "pause" || data === "resume") this.paused = data === "pause";
+        else if (data === "mark") {
+          this.flush();
+          this.port.postMessage("mark");
+        } else this.stop(data);
+      }
     };
   }
   allocate() {
@@ -42,9 +51,13 @@ class MasterCapture extends AudioWorkletProcessor {
     const [left, right = left] = input;
     if (!left) return true;
     for (let i = 0; i < left.length; i++) {
-      this.sample(left[i]);
-      this.sample(right[i]);
-      if (this.used === this.block.length) {
+      if (this.paused && !this.level) break;
+      if (this.paused) this.level--;
+      else if (this.level < this.ramp) this.level++;
+      const gain = this.level / this.ramp;
+      this.sample(left[i] * gain);
+      this.sample(right[i] * gain);
+      if (this.used === this.block.length || !this.level) {
         this.flush();
         if (this.pending >= 12) { this.stop("slow"); return false; }
       }
