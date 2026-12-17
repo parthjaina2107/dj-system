@@ -72,6 +72,7 @@ async function exercise(seconds) {
     await createStemCache().clear();
     return {phases,elapsed,draws,cancelled:true,reused:true};
   }
+  if (seconds === 8) $("#depth").click();
   $("#record").click();
   await until(()=>$("#record").getAttribute("aria-pressed")==="true");
   const started = performance.now();
@@ -81,6 +82,7 @@ async function exercise(seconds) {
     if ($("#record").getAttribute("aria-pressed") !== "true" || !decks.every(d=>d.dataset.playing==="true"))
       throw Error("Transport interrupted: " + $("#status").textContent);
     if (draws===previous && performance.now()-started < (seconds-1)*1000) throw Error("Visuals stalled");
+    if (seconds === 8 && !samples) $("#mark-take").click();
     previous = draws;
     if (++samples % 12 === 0) document.querySelectorAll("input[name=scene]")[samples/12%2].click();
   }
@@ -110,6 +112,13 @@ async function run(win, seconds, folder) {
     const rate = buf.readUInt32LE(28);
     assert.equal(buf.readUInt32LE(40),size-44);
     const duration = (size-44)/rate;
+    assert.equal(buf.readUInt16LE(34),seconds === 8 ? 24 : 16);
+    if (seconds === 8) {
+      const label = result.file.slice(0,-4)+".txt";
+      const mark = parseFloat(await fs.readFile(label,"utf8"));
+      assert.ok(mark > 0 && mark < duration);
+      if (path.dirname(label) === path.join(folder,"DJ System")) await fs.unlink(label);
+    }
     for (let second=1;second<duration-1;second+=10) {
       await f.read(buf,0,4096,44+second*rate);
       assert.ok(buf.some(b=>b!==0),"Silent block at "+second);

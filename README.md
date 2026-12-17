@@ -1,4 +1,4 @@
-# DJ System 1.4.0
+# DJ System 1.5.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -56,9 +56,11 @@ Run `npm run test:performance` for a short playback, late stop, stem routing and
 
 ## Record a mix
 
-Click **Rec** to start recording the stereo master after compression. Click the timer to stop before closing the app. Recording runs independently of playback, so start and stop it explicitly. Silence between songs counts. The mixer writes 16-bit PCM in blocks to **Music / DJ System**, at the audio device sample rate. A 30-minute recording at 48 kHz takes about 346 MB. The WAV format limits one recording to just under 4 GiB.
+Click **Rec** to start recording the stereo master after compression. Click the timer to stop before closing the app. Recording runs independently of playback, so start and stop it explicitly. Silence between songs counts. Before recording, click **16-bit** to switch to **24-bit**. The mixer writes stereo WAV blocks to **Music / DJ System** at the device sample rate. At 48 kHz, 30 minutes uses about 346 MB at 16-bit or 518 MB at 24-bit. The WAV format limits one recording to just under 4 GiB.
 
-**WAV** reveals the latest completed take. **MP3** converts that take to a 320 kbps file beside it. MP3 export requires an installed FFmpeg with libmp3lame and ffmpeg.exe on PATH. The original WAV remains available if conversion fails.
+**Pause** leaves the decks and live output running. **Resume** continues in the same file. Both sides of the join have a 5 ms fade to reduce clicks. **Mark** saves a numbered timestamp beside the WAV in a tab-separated .txt file compatible with Audacity labels. Timestamps follow recorded samples and exclude paused time. Click the timer to finish even while paused.
+
+**WAV** reveals the latest completed take. **MP3** converts that take to a 320 kbps file beside it. **FLAC** saves a lossless compressed copy at the recorded bit depth. Both exports need ffmpeg.exe on PATH, with libmp3lame for MP3. Existing exports are never overwritten. The original WAV remains available if conversion fails.
 
 ## Save and reopen a set
 

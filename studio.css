@@ -411,6 +411,7 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #live-plan:not([hidden]) { flex-wrap:wrap; margin-bottom:10px; padding:10px 14px; border-radius:15px; background:#1411369c; font-size:13px; }
 #drop-command { width:148px; }
 #plan-clock { min-width:140px; }
+@media(max-width:1020px) { .titlebar-content .brand h1 { display:none; } .take-tools button { white-space:nowrap; padding-inline:6px; } }
 @media(max-width:910px) { .take-tools button { padding-inline:5px; } }
 
 .live-panel summary span { float:right; font-size:11px; color:#bcfff2; }

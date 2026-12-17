@@ -14,7 +14,7 @@ const { createWriter } = require("../recording.cjs");
     port.onmessage({data:"ack"});
   }};
   vm.runInNewContext(await fs.readFile(path.join(__dirname,"..","capture-worklet.js"), "utf8"), {
-    Int16Array, AudioWorkletProcessor: class { constructor() { this.port = port; } },
+    sampleRate:48000, Int16Array, AudioWorkletProcessor: class { constructor() { this.port = port; } },
     registerProcessor: (_, Processor) => { capture = new Processor(); }
   });
   const input = [[new Float32Array(128).fill(0.5), new Float32Array(128).fill(-0.25)]];
