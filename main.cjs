@@ -7,6 +7,12 @@ const { ImportError, searchMusic, downloadAudio } = require("./music-sources.cjs
 const { readPlaylist, readEntry } = require("./playlists.cjs");
 
 app.setName("DJ System");
+const rehearsal = process.argv.includes("--dj-rehearsal") ? 3600 : process.argv.includes("--dj-smoke") ? 8 : 0;
+if (rehearsal) {
+  const folder = require("node:fs").mkdtempSync(path.join(app.getPath("temp"),"dj-rehearsal-"));
+  app.setPath("userData", folder);
+  app.setPath("music", folder);
+}
 app.setAppUserModelId("studio.djsystem.desktop");
 
 function connectMusicSources(window) {
@@ -107,6 +113,7 @@ function openMixer() {
     icon: path.join(__dirname, "assets", "icon.ico"),
     show: false,
     webPreferences: {
+      ...(rehearsal ? { backgroundThrottling:false, offscreen:true, autoplayPolicy:"no-user-gesture-required" } : {}),
       preload: path.join(__dirname, "preload.cjs"),
       sandbox: true,
       contextIsolation: true,
@@ -117,6 +124,10 @@ function openMixer() {
   connectMusicSources(window);
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", event => event.preventDefault());
+  if (rehearsal) {
+    require("./rehearsal.cjs").run(window,rehearsal,app.getPath("userData")).then(code => app.exit(code));
+    return;
+  }
   window.once("ready-to-show", () => window.show());
   window.loadFile(path.join(__dirname, "index.html"));
 }

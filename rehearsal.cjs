@@ -1,0 +1,98 @@
+"use strict";
+// Isolated portable-build soak test. No user files or microphone input.
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+
+async function exercise(seconds) {
+  const $ = s => document.querySelector(s);
+  const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+  const until = async predicate => {
+    for (let i=0;i<400;i++) {
+      if (predicate()) return;
+      await wait(50);
+    }
+    throw Error(predicate.toString() + " " + $("#status").textContent);
+  };
+  function tone(hz) {
+    const rate = 44100, frames = rate*8;
+    const bytes = new ArrayBuffer(44+frames*2);
+    const view = new DataView(bytes);
+    const word = (i,s) => new Uint8Array(bytes,i,4).set(new TextEncoder().encode(s));
+    word(0,"RIFF"); word(8,"WAVE"); word(12,"fmt "); word(36,"data");
+    for (const [p,v] of [[4,bytes.byteLength-8],[16,16],[24,rate],[28,rate*2],[40,frames*2]]) view.setUint32(p,v,true);
+    for (const [p,v] of [[20,1],[22,1],[32,2],[34,16]]) view.setUint16(p,v,true);
+    for (let i=0;i<frames;i++) {
+      const t = i/rate;
+      view.setInt16(44+i*2,Math.sin(t*hz*Math.PI*2)*(1600+4800*Math.exp(-18*(t%0.5))),true);
+    }
+    return new File([bytes],"Rehearsal "+hz+".wav",{type:"audio/wav"});
+  }
+  let draws=0;
+  const draw = MixStage.prototype.draw;
+  MixStage.prototype.draw = function(...args) {
+    if (this.width && this.height && args[3] > 0.001) draws++;
+    return draw.apply(this,args);
+  };
+  const decks = [...document.querySelectorAll(".deck")];
+  for (const [i,d] of decks.entries()) {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(tone([88,220,440][i]));
+    d.dispatchEvent(new DragEvent("drop",{dataTransfer}));
+    await until(()=>d.dataset.loaded==="true");
+    d.querySelector("[data-part=loop]").click();
+  }
+  await until(()=>!$("#auto-dj").disabled);
+  $("#play-mix").click();
+  await until(()=>decks.every(d=>d.dataset.playing==="true"));
+  $("#record").click();
+  await until(()=>$("#record").getAttribute("aria-pressed")==="true");
+  const started = performance.now();
+  let samples = 0, previous = 0;
+  while (performance.now() - started < seconds*1000) {
+    await wait(Math.min(5000, Math.max(10,seconds*1000 - performance.now()+started)));
+    if ($("#record").getAttribute("aria-pressed") !== "true" || !decks.every(d=>d.dataset.playing==="true"))
+      throw Error("Transport interrupted: " + $("#status").textContent);
+    if (draws===previous && performance.now()-started < (seconds-1)*1000) throw Error("Visuals stalled");
+    previous = draws;
+    if (++samples % 12 === 0) document.querySelectorAll("input[name=scene]")[samples/12%2].click();
+  }
+  $("#record").click();
+  await until(()=>!$("#show-take").hidden);
+  return {file:$("#show-take").title, draws, samples};
+}
+
+async function run(win, seconds, folder) {
+  const report = path.join(folder,"report.json");
+  win.webContents.setAudioMuted(true);
+  win.webContents.setFrameRate(24);
+  const progress = async info => fs.writeFile(report,JSON.stringify(info));
+  try {
+    await progress({state:"running",seconds,started:new Date()});
+    await win.loadFile(path.join(__dirname,"index.html"));
+    const result = await win.webContents.executeJavaScript("("+exercise.toString()+")("+seconds+")",true);
+    const f = await fs.open(result.file);
+    const size = (await f.stat()).size;
+    const buf = Buffer.alloc(4096);
+    await f.read(buf,0,44,0);
+    const rate = buf.readUInt32LE(28);
+    assert.equal(buf.readUInt32LE(40),size-44);
+    const duration = (size-44)/rate;
+    for (let second=1;second<duration-1;second+=10) {
+      await f.read(buf,0,4096,44+second*rate);
+      assert.ok(buf.some(b=>b!==0),"Silent block at "+second);
+    }
+    await f.close();
+    assert.ok(Math.abs(seconds-duration)<Math.max(2,seconds*0.002),"Duration "+duration);
+    assert.ok(result.draws>0);
+    await progress({state:"passed",duration,draws:result.draws,samples:result.samples,size});
+    if (path.dirname(result.file) === path.join(folder,"DJ System")) await fs.unlink(result.file);
+    console.log("Rehearsal passed",duration,result.draws);
+    return 0;
+  } catch (err) {
+    await progress({state:"failed",error:String(err)});
+    console.error(err);
+    return 1;
+  }
+}
+module.exports = {run};

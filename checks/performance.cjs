@@ -2,7 +2,7 @@
 const {app,BrowserWindow} = require("electron");
 const path = require("node:path");
 
-async function test() {
+async function test(full) {
   const $ = s => document.querySelector(s);
   const wait = async (condition,timeout=6000) => {
     const end = performance.now()+timeout;
@@ -51,7 +51,7 @@ async function test() {
   if (!$("#run-plan").disabled) throw Error("Missing stem accepted");
   preview("Build a 15-minute Bollywood and EDM set");
   if (!$("#plan-note").textContent.includes("15:00") || starts) throw Error("Invalid preview");
-  preview("15 seconds high energy");
+  if (!full) preview("15 seconds high energy");
   $("#plan-output button").click();
   if (!$("#plan-output span").textContent.includes("song1")) throw Error("Move failed");
   $("#run-plan").click();
@@ -63,22 +63,58 @@ async function test() {
   $("#drop-command").value = "Drop in 2 seconds";
   $("#drop-form").requestSubmit();
   await wait(()=>$("#drop-note").textContent.includes("Dropped"));
-  await wait(()=>starts>=4);
+  await wait(()=>starts>=4,full ? 45000 : 6000);
   const data = new Float32Array(2048);
   meter.getFloatTimeDomainData(data);
   if(Math.max(...data)<0.005) throw Error("silent mix");
-  await wait(()=>$("#plan-clock").textContent.includes("0:14"),16000);
-  $("#stop-plan").click();
+  if (full) {
+    await wait(()=>$("#live-plan").hidden,910000);
+    if (starts !== 28 || !$("#status").textContent.includes("finished")) throw Error("Incomplete performance: "+starts);
+  } else {
+    await wait(()=>$("#plan-clock").textContent.includes("0:14"),16000);
+    $("#stop-plan").click();
+  }
   await new Promise(r=>setTimeout(r,300));
   meter.getFloatTimeDomainData(data);
   if(Math.max(...data)>0.0001 || $("#decks").inert || starts<6) throw Error("Stop failed "+starts);
   if (!decks.every((d,i)=>d.querySelector("[data-part=title]").textContent==="song"+i)) throw Error("Deck lost");
+  if (!full) {
+    const parts = ["vocals","drums","bass"];
+    let index = 0;
+    window.musicSources = {
+      async separate([samples]) {
+        const chosen = parts[index++];
+        return Object.fromEntries(parts.map(part=>[part,[part === chosen ? samples : new Float32Array(samples.length)]]));
+      }
+    };
+    for (const deck of decks) {
+      deck.querySelector("[data-part=separate]").click();
+      await wait(()=>deck.querySelector("[data-part=stemBadge]").textContent==="Ready");
+    }
+    $("#assistant").click();
+    preview("1 minute vocals A drums B bass C");
+    const before = starts;
+    $("#run-plan").click();
+    await wait(()=>decks.every(d=>d.dataset.playing==="true"));
+    if (starts!==before+3) throw Error("Expected exactly one part per deck");
+    $("#drop-command").value="Drop in 2 seconds";
+    $("#drop-form").requestSubmit();
+    await new Promise(r=>setTimeout(r,1800));
+    $("#cancel-drop").click();
+    await new Promise(r=>setTimeout(r,340));
+    meter.getFloatTimeDomainData(data);
+    if (Math.max(...data)<0.05 || !$("#drop-note").textContent.includes("cancelled")) throw Error("Cancelled drop did not restore level");
+    $("#auto-dj").click();
+    await wait(()=>$("#live-plan").hidden);
+  }
   return [context.currentTime,starts];
 }
 app.whenReady().then(async()=>{
   const w=new BrowserWindow({show:false,webPreferences:{partition:"live-test",backgroundThrottling:false,autoplayPolicy:"no-user-gesture-required"}});
   w.webContents.setAudioMuted(true);
   await w.loadFile(path.resolve("index.html"));
-  console.log("Performance and last-second stop",await w.webContents.executeJavaScript("("+test.toString()+")()",true));
+  const full = process.argv.includes("--full");
+  const result = await w.webContents.executeJavaScript("("+test.toString()+")("+full+")",true);
+  console.log(full ? "Full 15-minute performance" : "Last-second stop",result);
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});
