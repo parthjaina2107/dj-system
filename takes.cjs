@@ -65,6 +65,45 @@ async function clip(file, folder, info, start, end) {
   }
 }
 
+async function readFrames(file, info, start, count, target) {
+  const bytes = count * info.stride;
+  for (let offset=0; offset<bytes;) {
+    const {bytesRead} = await file.read(target,offset,bytes-offset,44+start*info.stride+offset);
+    if (!bytesRead) throw Error("Source changed");
+    offset += bytesRead;
+  }
+}
+
+// Sample at most 512 short windows, even for a multi-hour take.
+async function waveform(file, info, start, end) {
+  const bins = Math.min(end-start,512);
+  const peaks = new Float32Array(bins);
+  const block = Buffer.alloc(1024 * info.stride);
+  const width = info.bits/8;
+  const scale = 2 ** (info.bits-1);
+  for (let i=0; i<bins; i++) {
+    const from = start + Math.floor(i*(end-start)/bins);
+    const to = start + Math.floor((i+1)*(end-start)/bins);
+    const count = Math.min(to-from,1024);
+    await readFrames(file,info,from+Math.floor((to-from-count)/2),count,block);
+    let peak = 0;
+    for (let j=0; j<count*info.stride; j+=width)
+      peak = Math.max(peak,Math.abs(block.readIntLE(j,width)));
+    peaks[i] = peak/scale;
+  }
+  return peaks;
+}
+
+async function preview(file, info, start, end) {
+  if (end-start > 10*info.rate) throw Error("Preview exceeds ten seconds");
+  const wav = Buffer.alloc(44+(end-start)*info.stride);
+  info.header.copy(wav);
+  wav.writeUInt32LE(wav.length-8,4);
+  wav.writeUInt32LE(wav.length-44,40);
+  await readFrames(file,info,start,end-start,wav.subarray(44));
+  return wav;
+}
+
 function takeLibrary(folder, active, sets, reveal) {
   async function open(name, fn) {
     if (typeof name!=="string" || !pattern.test(name)) throw Error("Invalid name");
@@ -91,6 +130,8 @@ function takeLibrary(folder, active, sets, reveal) {
       const {start,end} = arg;
       if (![start,end].every(Number.isSafeInteger) || start<0 || start>=end || end>info.frames)
         throw Error("Invalid range");
+      if (action==="peaks") return waveform(file,info,start,end);
+      if (action==="preview") return preview(file,info,start,end);
       if (action!=="clip" && action!=="load") throw Error("Invalid action");
       if (action==="load" && (end-start)*info.stride>deckLimit) throw Error("Choose a shorter clip");
       const output = action==="load" && start===0 && end===info.frames ? filename :

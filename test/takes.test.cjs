@@ -28,6 +28,14 @@ for (const bits of [16,24]) test(bits+"-bit take library excludes live takes and
   const [{name,marks,frames}] = list;
   assert.deepEqual(marks,[16384]);
   const arg = {name,start:marks[0],end:frames-1};
+  const sample = await api("preview",arg);
+  assert.equal(sample.readUInt32LE(40),sample.length-44);
+  assert.ok(sample.subarray(44).equals(original.subarray(44+pcm.byteLength,-bits/4)));
+  const peaks = await api("peaks",arg);
+  assert.equal(peaks.length,512);
+  assert.ok(peaks.every(p=>p===Math.abs(original.readIntLE(44,bits/8))/2**(bits-1)));
+  assert.equal((await api("peaks",{...arg,end:arg.start+1})).length,1);
+  await assert.rejects(api("preview",{...arg,end:frames+1}));
   await api("clip",arg);
   const clip = await fs.readFile(saved);
   assert.equal(clip.readUInt32LE(40),clip.length-44);
