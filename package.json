@@ -24,7 +24,8 @@
     "test:midi": "electron checks/midi.cjs",
     "test:scratch": "electron checks/scratch.cjs",
     "test:transitions": "electron checks/transitions.cjs",
-    "demo:mix": "electron checks/mix-demo.cjs"
+    "demo:mix": "electron checks/mix-demo.cjs",
+    "test:quality": "node checks/quality.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -55,6 +56,8 @@
     "files": [
       "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "studio-stems.cjs",
+      "stem-refine.cjs",
       "stem-process.cjs",
       "stems.js",
       "stem-cache.js",
