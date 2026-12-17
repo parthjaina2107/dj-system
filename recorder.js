@@ -5,9 +5,12 @@ function installTakes(decks, getAudio, busy) {
   const el = id => document.getElementById("takes-" + id);
   const note = el("note"), list = el("list"), start = el("start"), end = el("end");
   const buttons = [];
-  let take, items, locked = false;
+  let take, items, locked = false, clips = false, starred = false;
+  let catalog = [];
+  const search = el("search"), name = el("name");
   const time = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   const title = item => {
+    if (item.created!=null) return item.title || "Clip · " + new Date(item.created).toLocaleString() + " · " + item.name.slice(5,11);
     const iso = item.name.slice(4,-4).replace(/T(\d+)-(\d+)-(\d+)-/, "T$1:$2:$3.");
     return "Mix · " + new Date(iso).toLocaleString();
   };
@@ -54,7 +57,15 @@ function installTakes(decks, getAudio, busy) {
   }
   function select() {
     take = items[list.selectedIndex];
+    el("details").hidden = !clips;
+    el("show").textContent = clips ? "Show clip" : "Show original";
+    if (clips) {
+      name.value = take.title || "";
+      name.disabled = el("rename").disabled = el("star").disabled = !take.editable;
+      renderStar();
+    }
     note.textContent = take.bits + "-bit WAV · " + take.rate + " Hz · " + take.marks.length + " markers";
+    if (clips && !take.editable) note.textContent += " · Clip details unreadable. Editing disabled.";
     for (const [select,input,edge,label] of [[el("from"),start,0,"Start"],[el("to"),end,take.frames,"End"]]) {
       select.replaceChildren(new Option(label,edge));
       take.marks.forEach((frame,i)=>select.add(new Option("Mark " + (i+1) + " · " + time(frame/take.rate),frame)));
@@ -72,26 +83,78 @@ function installTakes(decks, getAudio, busy) {
     update();
   }
   list.onchange = select;
-  el("open").onclick = () => {
-    dialog.showModal();
+  const optionText = item => (item.starred ? "★ " : "") + title(item) + " · " + time(item.frames/item.rate);
+  function renderStar() {
+    el("star").textContent = take.starred ? "★" : "☆";
+    el("star").setAttribute("aria-pressed",String(!!take.starred));
+  }
+  function filter() {
+    editor.stop();
+    const query = search.value.trim().toLowerCase();
+    items = catalog.filter(item => (!starred || item.starred) &&
+      [title(item),item.name,item.created!=null ? new Date(item.created).toLocaleDateString() : ""]
+        .some(value=>value.toLowerCase().includes(query)));
+    list.replaceChildren(...items.map(item=>new Option(optionText(item),item.name)));
+    el("editor").hidden = !items.length;
+    if (!items.length) {
+      note.textContent = catalog.length ? "No matches. Clear search or change the filter." :
+        clips ? "Save a clip from a mix to see it here." : "Click Rec, then the timer to save your first mix.";
+      return;
+    }
+    const index = items.indexOf(take);
+    list.selectedIndex = Math.max(0,index);
+    select();
+  }
+  search.oninput = filter;
+  el("stars").onclick = () => {
+    starred = !starred;
+    el("stars").setAttribute("aria-pressed",String(starred));
+    filter();
+  };
+  function browse(showClips) {
+    clips = showClips;
+    starred = false;
+    el("stars").hidden = !clips;
+    el("stars").setAttribute("aria-pressed","false");
+    el("mixes").setAttribute("aria-pressed",String(!clips));
+    el("clips").setAttribute("aria-pressed",String(clips));
+    search.value = "";
+    catalog = [];
     el("editor").hidden = true;
     note.textContent = "Reading recordings…";
     run(async () => {
-      items = await api("list");
-      if (!items) throw Error();
-      if (!items.length) {
-        note.textContent = "No completed recordings yet. Click Rec, then the timer to save your first mix.";
-        return;
-      }
-      list.replaceChildren(...items.map(item=>new Option(title(item) + " · " + time(item.frames/item.rate), item.name)));
-      el("editor").hidden = false;
-      select();
+      const result = await api(clips ? "clips" : "list");
+      if (!result) throw Error();
+      catalog = result;
+      filter();
     });
+  }
+  el("mixes").onclick = () => browse(false);
+  el("clips").onclick = () => browse(true);
+  el("open").onclick = () => {
+    dialog.showModal();
+    browse(false);
   };
+  function editClip(toggle) {
+    run(async () => {
+      const changes = {name:take.name, title:toggle ? take.title : name.value.trim(),
+        starred:toggle ? !take.starred : take.starred};
+      if (!await api("edit",changes)) throw Error();
+      Object.assign(take,changes);
+      if (!toggle) name.value = changes.title;
+      list.selectedOptions[0].textContent = optionText(take);
+      renderStar();
+      if ((starred && !take.starred) || search.value.trim()) filter();
+      else note.textContent = toggle ? (take.starred ? "Clip starred." : "Star removed.") : "Clip name saved.";
+    });
+  }
+  el("rename").onclick = () => editClip(false);
+  name.onkeydown = event => { if (event.key==="Enter") editClip(false); };
+  el("star").onclick = () => editClip(true);
   for (const [id,action] of [["save","clip"],["show","reveal"]]) {
     el(id).onclick = () => run(async () => {
       if (!await api(action,range())) throw Error();
-      note.textContent = id==="save" ? "Saved a new WAV in Music / DJ System / Clips." : "Original shown in Explorer.";
+      note.textContent = id==="save" ? "Saved a new WAV in Music / DJ System / Clips." : "WAV shown in Explorer.";
     });
   }
   for (const deck of decks) {

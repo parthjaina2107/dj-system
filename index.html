@@ -427,9 +427,20 @@
   </template>
   <dialog id="takes" aria-labelledby="takes-title">
     <header><h2 id="takes-title">Recordings</h2><button id="takes-close">Close</button></header>
+    <div class="take-tools-row">
+      <button id="takes-mixes" aria-pressed="true">Mixes</button>
+      <button id="takes-clips" aria-pressed="false">Clips</button>
+      <input id="takes-search" type="search" placeholder="Find by name or date" aria-label="Search recordings">
+      <button id="takes-stars" aria-pressed="false" hidden>★ Only</button>
+    </div>
     <p id="takes-note" role="status"></p>
     <section hidden id="takes-editor">
-      <select id="takes-list" aria-label="Recorded mix"></select>
+      <select id="takes-list" aria-label="Recording or clip"></select>
+      <div class="take-tools-row" id="takes-details" hidden>
+        <button id="takes-star" aria-label="Star clip" aria-pressed="false">☆</button>
+        <input id="takes-name" maxlength="80" aria-label="Clip title" placeholder="Name this clip">
+        <button id="takes-rename">Save name</button>
+      </div>
       <div class="wave-actions">
         <output id="takes-scale"></output>
         <button id="takes-zoom">Zoom selection</button>

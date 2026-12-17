@@ -106,6 +106,39 @@ app.whenReady().then(async () => {
           deck.querySelectorAll('[data-part="hotCues"] [data-set="true"]').length!==(i===2?1:2))
         throw Error("Take, pads or paused state on deck " + i);
     }
+    const idle = ()=>!document.getElementById("takes").inert;
+    const clips = async () => {
+      $("open").click();
+      await wait(idle);
+      $("clips").click();
+      await wait(idle);
+      if ($("editor").hidden || $("list").options.length!==1) throw Error("Saved clip missing");
+    };
+    await clips();
+    $("name").value = "Night / Drop";
+    $("rename").click();
+    await wait(idle);
+    $("star").click();
+    await wait(idle);
+    $("close").click();
+    await clips();
+    $("stars").click();
+    if ($("editor").hidden || $("name").value!=="Night / Drop" || $("star").getAttribute("aria-pressed")!=="true")
+      throw Error("Clip details lost");
+    for (const query of ["absent","DROP"]) {
+      $("search").value = query;
+      $("search").dispatchEvent(new Event("input"));
+      if ($("editor").hidden!==(query==="absent")) throw Error("Clip search");
+    }
+    await wait(()=>$("wave").dataset.ready==="true");
+    $("head").click();
+    await wait(()=>$("head").textContent.includes("Stop"));
+    $("decks").children[1].click();
+    await wait(()=>!document.getElementById("takes").open);
+    const target = document.querySelector(".deck");
+    if (target.querySelector('[data-part="title"]').textContent!=="Night / Drop" ||
+        !target.querySelector('[data-part="hotCues"] [data-set="true"]') ||
+        target.dataset.playing==="true") throw Error("Clip load");
     const first = wav.title;
     rec.click();
     await wait(()=>rec.getAttribute("aria-pressed")==="true");

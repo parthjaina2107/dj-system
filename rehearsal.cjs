@@ -117,6 +117,22 @@ async function exercise(seconds) {
       if (decks[i].dataset.playing==="true" || !decks[i].querySelector("[data-part=title]").textContent.includes("Mix") ||
           !decks[i].querySelector("[data-part=hotCues] [data-set=true]")) throw Error("Failed to reload take");
     }
+    await open();
+    $("#takes-clips").click();
+    await until(()=>!$("#takes").inert);
+    if ($("#takes-editor").hidden || $("#takes-list").options.length!==1) throw Error("No saved clip");
+    $("#takes-name").value = "Soundcheck";
+    $("#takes-rename").click();
+    await until(()=>!$("#takes").inert);
+    $("#takes-close").click();
+    await open();
+    $("#takes-clips").click();
+    await until(()=>!$("#takes").inert);
+    if ($("#takes-name").value!=="Soundcheck") throw Error("Name not retained");
+    targets[0].click();
+    await until(()=>!$("#takes").open);
+    if (decks[0].querySelector("[data-part=title]").textContent!=="Soundcheck" ||
+        !decks[0].querySelector("[data-part=hotCues] [data-set=true]")) throw Error("Clip cues lost");
   }
   return {file:$("#show-take").title, draws, samples};
 }

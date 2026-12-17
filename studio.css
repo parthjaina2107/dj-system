@@ -390,6 +390,12 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #takes header, #takes footer { justify-content:space-between; }
 #takes :is(select,input,button) { color:white; border:1px solid #ffffff36; border-radius:10px; padding:9px; background:#ffffff12; }
 #takes :is(select,input) { display:block; width:100%; margin-top:7px; }
+#takes .take-tools-row { display:flex; align-items:center; gap:7px; margin-top:12px; }
+#takes .take-tools-row button { white-space:nowrap; padding:7px 11px; font-size:13px; }
+#takes .take-tools-row input { flex:1; min-width:0; margin:0; font-size:13px; }
+#takes .take-tools-row input::placeholder { color:#d0c8ed; }
+#takes .take-tools-row [aria-pressed=true] { background:#7150ce; border-color:#b7a5ff; }
+#takes #takes-star { font-size:16px; color:#ffe399; }
 #takes option { background:#242340; }
 #takes label { flex:1; min-width:0; }
 #takes :is(.take-range,p,footer) { margin-top:16px; }
