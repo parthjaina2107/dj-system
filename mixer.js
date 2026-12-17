@@ -895,6 +895,7 @@
   }
 
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
+  installMidi(decks);
   const monitor = installMonitor(decks, () => audio?.context.currentTime ?? 0);
   refreshCache();
   const picker = createMusicPicker(decks);

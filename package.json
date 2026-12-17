@@ -20,7 +20,8 @@
     "test:performance": "electron checks/performance.cjs",
     "test:pads": "electron checks/pads.cjs",
     "test:effects": "electron checks/effects.cjs",
-    "test:monitor": "electron checks/monitor.cjs"
+    "test:monitor": "electron checks/monitor.cjs",
+    "test:midi": "electron checks/midi.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -77,6 +78,7 @@
       "assistant.js",
       "rehearsal.cjs",
       "effects.js",
+      "midi.js",
       "monitor.js",
       "pads.js",
       "stage.js",

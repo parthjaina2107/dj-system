@@ -20,6 +20,7 @@
   <script defer src="assistant.js"></script>
   <script defer src="effects.js"></script>
   <script defer src="pads.js"></script>
+  <script defer src="midi.js"></script>
   <script defer src="monitor.js"></script>
   <script defer src="mixer.js"></script>
 </head>
@@ -448,6 +449,17 @@
     </div>
     <label class="gear-row">Level <input type="range" min="0" max="100" value="25" id="cue-volume"><span id="cue-value">25%</span></label>
     <div class="gear-row"><small id="cue-info" role="status"></small><button id="stop-preview" disabled>Stop preview</button></div>
+    <h3>MIDI Learn</h3>
+    <div class="gear-row">
+      <select id="midi-input" aria-label="MIDI input" disabled><option>MIDI off</option></select>
+      <button id="midi-connect">Scan inputs</button>
+    </div>
+    <div class="gear-row">
+      <select id="midi-action" aria-label="Action to learn"></select>
+      <button id="midi-learn" disabled>Learn</button>
+    </div>
+    <small id="midi-note" role="status">Scan to connect a controller. Commands are paused while a dialog is open.</small>
+    <div id="midi-bindings"></div>
   </dialog>
 </body>
 </html>
