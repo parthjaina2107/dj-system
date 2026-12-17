@@ -59,6 +59,38 @@ test("a tempo change cancels every remaining repeat without cutting unrelated pa
   assert.ok(sources.slice(1,8).every(s=>s.end===1.3));
   assert.equal(sources[8].end,undefined);
 });
+const beat = (...steps)=>Array.from({length:16},(_,i)=>steps.includes(i));
+test("patterns use one grid across pads, repeat exactly and stop independently",async()=>{
+  const {bank,sources} = rig([anchor("B")]);
+  for(let i=0;i<4;i++) bank.assign(i,{duration:4});
+  await bank.trigger(3);
+  const plan = await bank.sequence([beat(0,4),beat(4),beat(15),beat()],{bars:2});
+  assert.equal(plan.start,2.25);
+  assert.equal(plan.interval,0.125);
+  assert.deepEqual(sources.slice(1).map(s=>s.startTime),[2.25,2.75,4.25,4.75,2.75,4.75,4.125,6.125]);
+  assert.equal(sources[1].length,0.5);
+  assert.equal(sources.at(-1).length,0.125);
+  assert.ok(bank.playing(plan.pattern));
+  bank.stopPattern();
+  assert.ok(!bank.playing(plan.pattern));
+  assert.ok(sources.slice(1).every(s=>s.end===1));
+  assert.equal(sources[0].end,undefined);
+});
+test("invalid, empty or missing rows never launch a partial pattern",async()=>{
+  const {bank,sources,context} = rig([anchor("C")]);
+  bank.assign(0,{duration:1});
+  const rows = [beat(0),beat(),beat(),beat()];
+  for(const invalid of [[],[beat(0),beat(1),beat(),beat()],rows.map(()=>beat()),[...rows.slice(0,3),[true]]])
+    assert.equal(await bank.sequence(invalid),null);
+  assert.equal(await bank.sequence(rows,{bars:100}),null);
+  assert.equal(await bank.sequence(rows,{reference:"A"}),null);
+  context.state="suspended";
+  context.resume=async()=>{};
+  const pending=bank.sequence(rows);
+  bank.stopPattern();
+  assert.equal(await pending,null);
+  assert.equal(sources.length,0);
+});
 test("pads share a level on the master bus and retriggers retire only the old voice",async ()=>{
   const {bank,sources,gains,mixBus} = rig();
   assert.equal(await bank.trigger(0),false);

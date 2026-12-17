@@ -22,6 +22,24 @@ app.whenReady().then(async()=>{
       if(attacks.length!==8 || attacks.some((n,i)=>Math.abs(n-(0.125+i*0.25)*rate)>2))
         throw Error("Launch timing "+attacks);
       if(samples.some(v=>v>0.501)) throw Error("Cancelled hit leaked");
+      const seq = new OfflineAudioContext(2,rate*5,rate);
+      const kit = sampleBank(()=>({context:seq,mixBus:seq.destination}),()=>{},[deck]);
+      const rows = [[],[],[],[]].map((_,i)=>Array.from({length:16},(_,step)=>step===i*4 || step===15));
+      for(let i=0;i<4;i++){
+        const sound = seq.createBuffer(2,Math.floor(rate*0.05),rate);
+        sound.getChannelData(i%2).fill(0.5);
+        kit.assign(i,sound);
+      }
+      await kit.sequence(rows,{bars:2});
+      const out = await seq.startRendering();
+      for (let c=0;c<2;c++) {
+        const pcm = out.getChannelData(c), starts=[];
+        for(let i=1;i<pcm.length;i++) if(pcm[i]>0 && pcm[i-1]===0) starts.push(i);
+        const expected = [0,2].flatMap(bar=>[c*4,8+c*4,15].map(step=>(bar+0.125+step*0.125)*rate));
+        if(starts.length!==6 || starts.some((v,i)=>Math.abs(v-expected[i])>2))
+          throw Error("Sequencer timing "+starts);
+        if(Math.abs(pcm[Math.round(2.02*rate)]-0.5)>0.001) throw Error("Stacked hit");
+      }
       const context = new OfflineAudioContext(2,rate/4,rate);
       const mixBus = context.createGain();
       mixBus.connect(context.destination);

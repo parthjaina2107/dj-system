@@ -17,10 +17,23 @@ function samplePlan(now, decks, {grid="now",reference="",hits=1}={}) {
     deck,clock:deck.voice,bpm:deck.bpm*deck.rate,origin:deck.beatOrigin};
 }
 
+// One row per pad, one sixteenth note per column.
+function patternRows(rows,bars) {
+  if (![1,2,4].includes(bars) || !Array.isArray(rows) || rows.length!==4) return null;
+  const result = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length!==16 || !Array.from(row).every(x=>typeof x==="boolean")) return null;
+    const steps = [];
+    for (let step=0;step<bars*16;step++) if (row[step%16]) steps.push(step);
+    result.push(steps);
+  }
+  return result;
+}
+
 // Each trigger owns its envelope. A retiring source cannot clear a newer voice.
 function sampleBank(getAudio, render, decks=[]) {
   const pads = Array.from({length:4},()=>({version:0}));
-  let bus, volume = 0.5;
+  let bus, volume = 0.5, generation = 0;
   function level(value) {
     if (!Number.isFinite(value) || value<0 || value>1) return;
     volume = value;
@@ -54,11 +67,42 @@ function sampleBank(getAudio, render, decks=[]) {
     const pad = pads[index];
     if (!pad.buffer) return false;
     const version = ++pad.version;
-    const {context,mixBus} = getAudio();
+    const {context} = getAudio();
     if (context.state==="suspended" && !context.startRendering) await context.resume();
     if (version!==pad.version) return false;
     const plan = samplePlan(context.currentTime,decks,options);
     if (!plan) return false;
+    schedule(index,plan,Array.from({length:plan.hits},(_,i)=>i));
+    return true;
+  }
+  async function sequence(rows,{bars=1,reference="",grid="bar"}={}) {
+    const steps = patternRows(rows,bars);
+    if (!steps || !steps.some(row=>row.length) ||
+        steps.some((row,i)=>row.length && !pads[i].buffer)) return null;
+    const token = ++generation;
+    const versions = pads.map(p=>p.version);
+    const {context} = getAudio();
+    if (context.state==="suspended" && !context.startRendering) await context.resume();
+    if (token!==generation || pads.some((p,i)=>steps[i].length && p.version!==versions[i])) return null;
+    const clock = samplePlan(context.currentTime,decks,{grid,reference,hits:4});
+    if (!clock) return null;
+    const plan = {...clock,interval:clock.interval/4,hits:bars*16,pattern:token};
+    if (grid==="now") plan.start += 0.025;
+    stopPattern();
+    for (const [i,row] of steps.entries()) {
+      if (!row.length) continue;
+      pads[i].version++;
+      schedule(i,plan,row);
+    }
+    return plan;
+  }
+  function stopPattern() {
+    generation++;
+    pads.forEach((pad,i)=>{ if (pad.voice?.pattern) stop(i); });
+  }
+  function schedule(index,plan,steps) {
+    const pad = pads[index];
+    const {context,mixBus} = getAudio();
     if (!bus) {
       bus = context.createGain();
       bus.gain.value = volume;
@@ -68,10 +112,11 @@ function sampleBank(getAudio, render, decks=[]) {
     const gate = context.createGain();
     gate.connect(bus);
     const voice = pad.voice = {...plan,gate,sources:new Map()};
-    const duration = plan.hits===1 ? pad.buffer.duration : Math.min(plan.interval,pad.buffer.duration);
-    const fade = Math.min(0.008,duration/3);
-    for (let i=0;i<plan.hits;i++) {
-      const t = plan.start + i*plan.interval;
+    for (const [i,step] of steps.entries()) {
+      const t = plan.start + step*plan.interval;
+      const available = ((steps[i+1] ?? plan.hits)-step)*plan.interval;
+      const duration = plan.hits===1 ? pad.buffer.duration : Math.min(available,pad.buffer.duration);
+      const fade = Math.min(0.008,duration/3);
       const source = context.createBufferSource();
       const envelope = context.createGain();
       const gain = envelope.gain;
@@ -96,7 +141,6 @@ function sampleBank(getAudio, render, decks=[]) {
       source.start(t,0,duration);
     }
     render(index,pad);
-    return true;
   }
   function stopFor(deck) {
     pads.forEach((p,i)=>{ if (p.voice?.deck===deck) stop(i); });
@@ -112,7 +156,9 @@ function sampleBank(getAudio, render, decks=[]) {
       }
     });
   }
-  return {assign,trigger,stop,level,stopFor,refresh,stopAll:()=>pads.forEach((_,i)=>stop(i)),
+  return {assign,trigger,stop,level,stopFor,refresh,sequence,stopPattern,
+    playing:token=>pads.some(p=>p.voice?.pattern===token && token!=null),
+    stopAll:()=>{ generation++; pads.forEach((_,i)=>stop(i)); },
     active:()=>pads.some(p=>p.voice)};
 }
 
@@ -248,4 +294,4 @@ function installSampler(getAudio,decks) {
   };
 }
 
-if (typeof module!=="undefined") module.exports = {sampleBank,samplePlan};
+if (typeof module!=="undefined") module.exports = {sampleBank,samplePlan,patternRows};
