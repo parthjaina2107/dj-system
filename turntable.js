@@ -33,13 +33,93 @@ function setCover(element, track) {
 if (typeof module !== "undefined") module.exports = { albumPicture };
 
 // At 33 1/3 RPM one complete turn corresponds to 1.8 seconds of audio.
+function scratchSlice(context, deck, from, to, speed) {
+  const {buffer,stems} = deck.track;
+  const rate = buffer.sampleRate;
+  const reverse = to < from;
+  const end = Math.min(buffer.length, Math.round(to*rate));
+  const frames = Math.min(Math.round(rate*0.06*speed),reverse ? buffer.length-end : end);
+  if (frames < 2) return null;
+  const slice = context.createBuffer(buffer.numberOfChannels,frames,rate);
+  const solo = stems && Object.values(deck.stemControls).some(c=>c.solo);
+  const parts = stems ? Object.entries(stems).map(([key,audio])=>[audio,stemGain(deck.stemControls[key],solo)]) : [[buffer,1]];
+  for (let channel=0;channel<buffer.numberOfChannels;channel++) {
+    const out = slice.getChannelData(channel);
+    for (const [audio,gain] of parts) {
+      if (!gain) continue;
+      const data = audio.getChannelData(channel);
+      for (let i=0;i<frames;i++) out[i] += gain*data[reverse ? end+frames-1-i : end-frames+i];
+    }
+  }
+  return slice;
+}
+
 function createTurntable(deck) {
   const { platter, vinyl, emptyAction } = deck.ui;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const turn = Math.PI * 2;
   let gesture;
 
+  function fadeSlice(state) {
+    const current = state?.slice;
+    if (!current) return;
+    const now = current.source.context.currentTime;
+    current.gain.cancelAndHoldAtTime(now);
+    current.gain.linearRampToValueAtTime(0,now+0.006);
+    current.source.stop(now+0.007);
+    state.slice = null;
+  }
+
+  function cancel() {
+    if (!gesture) return;
+    fadeSlice(gesture);
+    if (gesture.muted && deck.voice===gesture.muted) {
+      const gain = deck.voice.envelope.gain;
+      gain.cancelAndHoldAtTime(deck.channel.low.context.currentTime);
+      gain.linearRampToValueAtTime(1,deck.channel.low.context.currentTime+0.008);
+    }
+    gesture = null;
+    deck.previewPosition = null;
+    deck.renderPosition();
+  }
+
+  function scratch(state, time) {
+    if (!state.scratch || state.position===state.from || time-state.time < 7) return;
+    const context = deck.channel.low.context;
+    const now = context.currentTime;
+    const speed = Math.max(0.2,Math.min(4,Math.abs(state.position-state.from)*1000/(time-state.time)));
+    const buffer = scratchSlice(context,deck,state.from,state.position,speed);
+    state.time = time;
+    state.from = state.position;
+    if (!buffer) return;
+    if (deck.voice && !state.muted) {
+      state.muted = deck.voice;
+      const param = deck.voice.envelope.gain;
+      param.cancelAndHoldAtTime(now);
+      param.linearRampToValueAtTime(0,now+0.006);
+    }
+    fadeSlice(state);
+    const source = context.createBufferSource();
+    const level = context.createGain();
+    const length = buffer.duration/speed;
+    source.buffer = buffer;
+    source.playbackRate.value = speed;
+    source.connect(level).connect(deck.channel.low);
+    level.gain.setValueAtTime(0,now);
+    level.gain.linearRampToValueAtTime(0.85,now+Math.min(0.006,length/3));
+    level.gain.setValueAtTime(0.85,now+length*0.66);
+    level.gain.linearRampToValueAtTime(0,now+length);
+    state.slice = {source,gain:level.gain};
+    source.onended = () => {
+      source.disconnect();
+      level.disconnect();
+      if (state.slice?.source===source) state.slice=null;
+    };
+    source.start(now);
+  }
+
   function reset() {
+    fadeSlice(gesture);
     gesture = null;
     const loaded = Boolean(deck.track);
     platter.setAttribute("role", loaded ? "slider" : "button");
@@ -76,7 +156,10 @@ function createTurntable(deck) {
   platter.addEventListener("pointerdown", event => {
     if (!deck.track || event.button !== 0 || gesture) return;
     platter.setPointerCapture(event.pointerId);
-    gesture = { id: event.pointerId, angle: angle(event), position: Number(deck.ui.seek.value), moved: false };
+    const position = Number(deck.ui.seek.value);
+    gesture = {id:event.pointerId,angle:angle(event),position,moved:false,
+      scratch:deck.ui.scratch.checked,from:position,time:event.timeStamp};
+    if (gesture.scratch) deck.channel.low.context.resume().catch(()=>{});
   });
   platter.addEventListener("pointermove", event => {
     if (gesture?.id !== event.pointerId) return;
@@ -88,6 +171,7 @@ function createTurntable(deck) {
     const distance = Math.atan2(Math.sin(delta), Math.cos(delta)) / turn;
     gesture.position = Math.max(0, Math.min(deck.duration, gesture.position + distance * 1.8));
     gesture.moved = true;
+    scratch(gesture,event.timeStamp);
     deck.previewPosition = gesture.position;
     deck.ui.seek.value = gesture.position;
     deck.renderPosition();
@@ -95,15 +179,16 @@ function createTurntable(deck) {
   platter.addEventListener("pointerup", event => {
     if (gesture?.id !== event.pointerId) return;
     const { moved, position } = gesture;
+    fadeSlice(gesture);
     gesture = null;
     if (moved) deck.seek(position);
   });
   platter.addEventListener("lostpointercapture", event => {
     if (gesture?.id !== event.pointerId) return;
-    gesture = null;
-    deck.previewPosition = null;
-    deck.renderPosition();
+    cancel();
   });
+  window.addEventListener("blur",cancel);
+  platter.addEventListener("pointercancel",cancel);
   platter.addEventListener("keydown", event => {
     if (!deck.track) {
       if (event.key === "Enter" || event.key === " ") {
@@ -121,7 +206,7 @@ function createTurntable(deck) {
     deck.seek(Math.max(0, Math.min(deck.duration, targets[event.key])));
   });
   motion.addEventListener("change", () => deck.renderPosition());
-  return { reset, render };
+  return { reset, render, cancel };
 }
 
 function createLibrary(decks, picker) {

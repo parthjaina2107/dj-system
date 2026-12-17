@@ -696,6 +696,7 @@
     }
 
     pause(when) {
+      this.disc.cancel();
       this.pads.exit();
       if (!this.voice) return;
       this.position = this.positionAt(when);
@@ -705,6 +706,7 @@
     }
 
     seek(position) {
+      this.disc.cancel();
       this.pads.exit();
       this.previewPosition = null;
       this.alignOnPlay = false;
@@ -1184,6 +1186,7 @@
   function lockMixControls(locked) {
     if (locked) monitor.stop();
     if (locked) for (const deck of decks) {
+      deck.disc.cancel();
       deck.pads.exit();
       deck.effects.reset();
     }
