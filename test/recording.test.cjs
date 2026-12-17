@@ -6,6 +6,20 @@ const os = require("node:os");
 const path = require("node:path");
 const { createWriter } = require("../recording.cjs");
 
+test("24-bit writer validates stereo frames and stores exact packed samples", async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "take-"));
+  t.after(() => fs.rm(folder, { recursive: true }));
+  await assert.rejects(createWriter(folder, 48000, 20));
+  const writer = await createWriter(folder, 48000, 24);
+  await assert.rejects(writer.append(new Int16Array(6)));
+  await assert.rejects(writer.append(new Uint8Array(5)));
+  await writer.append(Uint8Array.of(1,0,0,255,255,255));
+  const wav = await fs.readFile(await writer.finish());
+  assert.equal(wav.readUInt32LE(28),288000);
+  assert.equal(wav.readIntLE(44,3),1);
+  assert.equal(wav.readIntLE(47,3),-1);
+});
+
 test("keep complete stereo blocks playable when a partial write fills disk", async t => {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "take-"));
   t.after(() => fs.rm(folder, { recursive: true }));

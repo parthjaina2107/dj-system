@@ -31,6 +31,7 @@ app.whenReady().then(async () => {
       }
       throw Error(document.querySelector("#status").textContent);
     };
+    document.querySelector("#depth").click();
     rec.click();
     await wait(()=>rec.textContent.startsWith("■ 0:01"));
     rec.click();
@@ -39,11 +40,18 @@ app.whenReady().then(async () => {
     return wav.title;
   })()`,true);
   const wav = await fs.readFile(file);
+  assert.equal(wav.readUInt16LE(34),24);
+  assert.equal(wav.readUInt16LE(32),6);
+  assert.ok(wav.subarray(44).some((x,i)=>i%3===0 && x));
+  const flac = await require("../recording.cjs").exportTake(file,"flac");
+  const decoded = require("node:child_process").execFileSync("ffmpeg.exe",
+    ["-v","error","-i",flac,"-f","s24le","pipe:1"],{windowsHide:true,maxBuffer:8000000});
+  assert.ok(decoded.equals(wav.subarray(44)));
   assert.equal(wav.readUInt32LE(40),wav.length-44);
   assert.ok(wav.subarray(44).some(x=>x));
   const mp3 = await exportMp3(file);
   assert.ok((await fs.stat(mp3)).size>10000);
   await fs.rm(dir,{recursive:true});
-  console.log("Live master capture and MP3 passed");
+  console.log("24-bit live master, bit-exact FLAC and MP3 passed");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});
