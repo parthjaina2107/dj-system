@@ -1,0 +1,88 @@
+"use strict";
+const {app,BrowserWindow}=require("electron");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+async function render(stop,bass) {
+  const rate=24000, starts=[];
+  const $=s=>document.querySelector(s);
+  let ctx,index=0;
+  window.AudioContext=class extends OfflineAudioContext {
+    constructor(){ super(1,rate*29,rate);ctx=this; }
+    async resume(){}
+    createBufferSource() {
+      const source=super.createBufferSource();
+      const start=source.start.bind(source);
+      source.start=(when,offset)=>{starts.push(when);start(when,offset);};
+      return source;
+    }
+    createDynamicsCompressor(){return Object.assign(this.createGain(),{threshold:{},ratio:{}});}
+    async decodeAudioData() {
+      const b=this.createBuffer(1,12*rate,rate);
+      const hz=(bass ? [60,80,100] : [880,1100,1320])[index++];
+      const data=b.getChannelData(0);
+      for(let i=0;i<data.length;i++) data[i]=0.2*Math.sin(i*hz*2*Math.PI/rate);
+      return b;
+    }
+  };
+  async function wait(test) {
+    for(let i=0;i<500;i++){
+      if(test())return;
+      await new Promise(r=>setTimeout(r,10));
+    }
+    throw Error($("#blend-plan").textContent+" "+$("#status").textContent);
+  }
+  const mode=$("#set-length");
+  mode.value="30";
+  mode.dispatchEvent(new Event("change"));
+  const decks=[...document.querySelectorAll(".deck")];
+  for(const deck of decks) {
+    const transfer=new DataTransfer();
+    transfer.items.add(new File(["a"],"tone.wav",{type:"audio/wav"}));
+    deck.dispatchEvent(new DragEvent("drop",{dataTransfer:transfer}));
+    await wait(()=>deck.dataset.loaded==="true");
+    for(const [name,value,event] of [["level",100,"input"],["bpm",120,"change"],["key",0,"change"]]){
+      const el=deck.querySelector('[data-part="'+name+'"]');
+      el.value=value; el.dispatchEvent(new Event(event));
+    }
+    deck.querySelector('[data-part="beat"]').click();
+  }
+  await wait(()=>!$("#auto-dj").disabled);
+  const preview=$("#blend-plan").textContent;
+  if(starts.length)throw Error("Preview started playback");
+  $("#auto-dj").click();
+  await wait(()=>$("#auto-dj").getAttribute("aria-pressed")==="true");
+  const paused=stop && ctx.suspend(stop);
+  const output=ctx.startRendering();
+  if(paused) {
+    await paused;
+    $("#auto-dj").click();
+    await OfflineAudioContext.prototype.resume.call(ctx);
+  }
+  const data=(await output).getChannelData(0);
+  await wait(()=>!mode.disabled);
+  const rms=t=>{
+    let energy=0;
+    const start=Math.round((starts[0]+t)*rate);
+    for(let i=start;i<start+rate/10;i++)energy+=data[i]**2;
+    return Math.sqrt(energy/(rate/10));
+  };
+  const relative=t=>rms(t)/rms(1);
+  return {starts,preview,levels:stop ? [] : [8.1,9,9.4,9.95,10.6,11,11.8,16.1,18,19.8].map(relative),
+    tail:data.subarray(Math.round(((stop||28)+0.1)*rate)).reduce((m,v)=>Math.max(m,Math.abs(v)),0),
+    status:$("#status").textContent};
+}
+app.whenReady().then(async()=>{
+  const w=new BrowserWindow({show:false,webPreferences:{partition:"mix-test",backgroundThrottling:false}});
+  for(const [stop,bass] of [[0,false],[0,true],[10,true],[0.5,false]]){
+    await w.loadFile(path.resolve("index.html"));
+    const result=await w.webContents.executeJavaScript("("+render.toString()+")("+stop+","+bass+")",true);
+    console.log(result);
+    assert.deepEqual(result.starts.map(x=>Math.round((x-result.starts[0])*1000)),[0,8000,16000]);
+    assert.ok(result.tail<0.00001);
+    assert.match(result.status,stop ? /stopped/ : /finished/);
+    if(bass)assert.match(result.preview,/Bass swap/);
+    if(!stop&&!bass)assert.ok(result.levels.every(x=>Math.abs(x-1)<0.025));
+    if(!stop&&bass)assert.ok(result.levels.every(x=>x>0.85&&x<1.05));
+  }
+  app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1);});

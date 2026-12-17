@@ -108,7 +108,7 @@ function planSequence(tracks, limit, smartOrder=false) {
   const levels=items.map(t=>t.level).filter(x=>x>0.003);
   if (levels.length>1) {
     const reference=Math.min(...levels);
-    for (const t of items) if (t.level>reference) t.trim=Math.max(0.63,reference/t.level);
+    for (const t of items) if (t.level>reference*1.12) t.trim=Math.max(0.63,reference*1.12/t.level);
   }
   return items;
 }

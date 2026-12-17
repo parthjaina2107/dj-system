@@ -6,6 +6,11 @@
   const status = document.querySelector("#status");
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
+  const sequenceMode = () => ["30","60","0"].includes(setLength.value);
+  const smartOrder = document.querySelector("#smart-order");
+  const blendPanel = document.querySelector("#blend-monitor");
+  const blendPlan = document.querySelector("#blend-plan");
+  const blendProgress = document.querySelector("#blend-progress");
   const setLength = document.querySelector("#set-length");
   const usesPhrases = () => ["smart", "stems", "relay", "remix"].includes(setLength.value);
   const energy = document.querySelector("#mix-energy");
@@ -1114,6 +1119,7 @@
           : autoSet.mashup ? `Mashup · ${active} · ${Math.round(autoSet.tempo)} BPM`
           : `Closing deck · ${autoSet.at(-1).deck.letter}`;
         if (stageStatusLabel.textContent !== label) stageStatusLabel.textContent = label;
+        if (autoSet.sequence) showHandoff(autoSet,audio.context.currentTime);
         if (autoSet.plan) {
           const { plan, origin } = autoSet;
           const elapsed = Math.max(0, audio.context.currentTime - origin);
@@ -1156,9 +1162,10 @@
     for (const deck of decks) deck.renderStems();
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
-    const analyzing = usesPhrases() && decks.some(deck => deck.worker);
+    const analyzing = (usesPhrases() || sequenceMode()) && decks.some(deck => deck.worker);
+    const sequenceError = previewSequence(analyzing);
     autoButton.disabled = !startingSet && !autoSet &&
-      (Boolean(stemJob) || analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < (setLength.value === "remix" ? 3 : 2));
+      (Boolean(stemJob) || sequenceError || analyzing || decks.some(deck => deck.loading) || decks.filter(deck => deck.track).length < (setLength.value === "remix" ? 3 : 2));
     playMix.disabled = Boolean(autoSet || startingSet) || !decks.some(deck => deck.track);
     playMix.dataset.playing = playing;
     playMixLabel.textContent = playing ? "Pause mix" : "Play mix";
@@ -1192,6 +1199,7 @@
     }
     crossfade.disabled = locked;
     setLength.disabled = locked;
+    smartOrder.disabled = locked;
     energy.disabled = locked;
     deckRack.inert = locked;
     document.querySelector("#session-tracks").inert = locked;
@@ -1209,7 +1217,7 @@
       // unity here would briefly amplify the last samples of every deck.
       deck.channel.fader.gain.cancelAndHoldAtTime(now);
       if (deck === decks[2]) deck.setChannelGain("fader", 1);
-      if (set.mashup) {
+      if (set.mashup || set.sequence) {
         for (const band of ["low", "mid"]) {
           deck.channel[band].gain.cancelAndHoldAtTime(now);
           deck.setChannelGain(band, deck.ui[band].valueAsNumber);
@@ -1437,11 +1445,114 @@
     }
   }
 
+  function sequenceFor(loaded) {
+    return planSequence(loaded.map(d => ({
+      letter:d.letter, bpm:d.bpm, rate:d.rate, key:d.musicalKey, duration:d.duration,
+      beatOrigin:d.beatOrigin, cue:d.cue, hasCue:d.hasCue, analysis:d.track.analysis,
+      uncertain:!d.manualBpm && !!d.track.beat?.uncertain
+    })),Number(setLength.value),smartOrder.checked);
+  }
+
+  function blendLabel(mix) {
+    return (mix.bassSwap ? "Bass swap" : mix.sync ? "Beat blend" : "Short fade") +
+      " · " + mix.overlap.toFixed(1) + "s" + (mix.clash ? " · Key clash" : "");
+  }
+
+  function previewSequence(analyzing) {
+    blendPanel.hidden = !sequenceMode() || !!autoSet?.performance;
+    if (blendPanel.hidden || autoSet) return false;
+    blendProgress.hidden = true;
+    const loaded = decks.filter(d=>d.track);
+    if (analyzing || loaded.length<2) {
+      blendPlan.textContent = analyzing ? "Analyzing transitions…" : "Load at least two decks.";
+      return false;
+    }
+    try {
+      const items = sequenceFor(loaded);
+      blendPlan.textContent = items.map(t=>loaded[t.index].letter + " " + formatTime(t.offset)).join(" → ") +
+        " · " + blendLabel(items[1].mix);
+      return false;
+    } catch (err) {
+      blendPlan.textContent = err.message;
+      return true;
+    }
+  }
+
+  function showHandoff(set,now) {
+    const i = set.findIndex((t,n)=>n>0 && now<set[n-1].end);
+    const next = set[i];
+    const live = next && now>=next.start;
+    const text = !next ? "Closing deck " + set.at(-1).deck.letter :
+      set[i-1].deck.letter + " → " + next.deck.letter + " · " + blendLabel(next.mix) +
+      (live ? "" : " · starts in " + Math.ceil(next.start-now) + "s");
+    if (blendPlan.textContent!==text) blendPlan.textContent=text;
+    blendProgress.hidden = !live;
+    if (live) blendProgress.value=(now-next.start)/next.mix.overlap;
+  }
+
+  function scheduleSequence(set,loaded,items,when) {
+    set.sequence=true;
+    const now=audio.context.currentTime;
+    for (const [i,step] of items.entries()) {
+      const deck=loaded[step.index];
+      const {offset,rate,length,trim,mix}=step;
+      const start=when+step.start, end=when+step.end;
+      deck.pause(now);
+      set.push({deck,start,end,mix,originalRate:deck.rate});
+      deck.setRate(rate);
+      const fader=deck.channel.fader.gain;
+      fader.cancelScheduledValues(now);
+      fader.setValueAtTime(1,now);
+      deck.startVoice(start,offset,Math.min(deck.duration,offset+length*rate));
+      deck.voice.source.loop=false;
+      // Schedule on each voice so restoring manual faders cannot unmute a pending entry.
+      const gain=deck.voice.envelope.gain;
+      gain.cancelScheduledValues(start);
+      gain.setValueAtTime(0,start);
+      const next=items[i+1]?.mix;
+      if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
+      else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
+      if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
+      else {
+        gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
+        gain.linearRampToValueAtTime(0,end);
+      }
+      const low=deck.channel.low.gain;
+      const base=deck.ui.low.valueAsNumber;
+      low.cancelScheduledValues(now);
+      low.setValueAtTime(base,now);
+      if (mix?.bassSwap) {
+        low.setValueAtTime(base-9,start);
+        low.setValueAtTime(base-9,start+mix.overlap*0.25);
+        low.linearRampToValueAtTime(base,start+mix.overlap*0.5);
+      }
+      if (next?.bassSwap) {
+        low.setValueAtTime(base,end-next.overlap*0.5);
+        low.linearRampToValueAtTime(base-9,end-next.overlap*0.25);
+      }
+    }
+  }
+
+  function crossfadeVoice(param,start,duration,trim,incoming) {
+    // Linear segments support cancelling at any instant, including mid-fade.
+    param.setValueAtTime(incoming ? 0 : trim,start);
+    for (let n=1;n<=32;n++) {
+      const phase = incoming ? n/32 : (32-n)/32;
+      param.linearRampToValueAtTime(trim*Math.sin(phase*Math.PI/2),start+duration*n/32);
+    }
+  }
+
   async function startSet(when) {
     const { signal } = startingSet;
     if (signal.aborted) return;
     const loaded = decks.filter(deck => deck.track);
     if (loaded.length < (setLength.value === "remix" ? 3 : 2)) return;
+    let sequence;
+    if (sequenceMode()) {
+      try { sequence=sequenceFor(loaded); }
+      catch (err) { status.textContent=err.message; return; }
+      when=audio.context.currentTime+scheduleAhead;
+    }
     let plan;
     if (setLength.value === "mashup" || usesPhrases()) {
       const late = loaded.find(deck => deck.hasCue && deck.duration - deck.cue < 0.1);
@@ -1494,51 +1605,23 @@
     try {
       if (plan) {
         scheduleMashup(set, loaded, when, plan);
-      } else for (const deck of loaded) {
-        deck.pause(now);
-        const previous = set.at(-1);
-        const item = { deck, originalRate: deck.rate };
-        set.push(item);
-        const bpm = deck.bpm;
-        const targetRate = previous?.bpm / bpm;
-        if (targetRate >= 0.92 && targetRate <= 1.08) deck.setRate(targetRate);
-        item.bpm = bpm * deck.rate;
-        const cue = deck.hasCue || deck.manualBpm ? deck.cue : deck.beatOrigin;
-        const offset = cue < deck.duration ? cue : 0;
-        const available = (deck.duration - offset) / deck.rate;
-        const length = Math.min(available, Number(setLength.value) || available);
-        const gain = deck.channel.fader.gain;
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(previous ? 0 : 1, now);
-        item.start = when;
-        if (previous) {
-          const overlap = Math.min(previous.bpm ? 16 * 60 / previous.bpm : 8, length / 3, previous.length / 3);
-          item.start = previous.end - overlap;
-          if (previous.bpm && Math.abs(previous.bpm - item.bpm) < 0.01) {
-            const beat = 60 / previous.bpm;
-            item.start = Math.min(previous.end, previous.start + Math.ceil((item.start - previous.start) / beat) * beat);
-          }
-          const fade = previous.deck.channel.fader.gain;
-          fade.setValueAtTime(1, item.start);
-          fade.linearRampToValueAtTime(0, previous.end);
-          gain.setValueAtTime(0, item.start);
-          gain.linearRampToValueAtTime(1, previous.end);
-        }
-        item.length = length;
-        item.end = item.start + length;
-        deck.startVoice(item.start, offset, Math.min(deck.duration, offset + length * deck.rate));
-        deck.voice.source.loop = false;
-      }
+      } else scheduleSequence(set,loaded,sequence,when);
       autoButton.textContent = "Stop Auto DJ";
       autoButton.title = "Stop the set and return to manual mixing";
       autoButton.setAttribute("aria-pressed", "true");
-      status.textContent = "Auto DJ · " + loaded.map(deck => deck.letter).join(" → ");
+      status.textContent = "Auto DJ · " + set.map(item => item.deck.letter).join(" → ");
     } catch (error) {
       finishSet(false);
       throw error;
     }
   }
 
+  smartOrder.addEventListener("change",updateMixButton);
+  for (const deck of decks) {
+    for (const control of ["key","bpm"]) deck.ui[control].addEventListener("change",updateMixButton);
+    deck.ui.beat.addEventListener("click",updateMixButton);
+    deck.ui.tempo.addEventListener("change",updateMixButton);
+  }
   setLength.addEventListener("change", () => {
     showRelayMessage("Load two or three tracks. Click Auto DJ to prepare a 24-bar set on this computer.");
     if (setLength.value === "remix") {

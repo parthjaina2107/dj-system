@@ -14,6 +14,7 @@
   <script defer src="recorder.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="mashup.js"></script>
+  <script defer src="transitions.js"></script>
   <script defer src="stems.js"></script>
   <script defer src="stem-cache.js"></script>
   <script defer src="performance.js"></script>
@@ -117,6 +118,11 @@
       </div>
     </section>
 
+    <section id="blend-monitor" aria-label="Transition preview" hidden>
+      <label><input id="smart-order" type="checkbox"> Smart order</label>
+      <span id="blend-plan"></span>
+      <progress id="blend-progress" max="1" value="0" aria-label="Transition progress" hidden></progress>
+    </section>
     <section id="relay-monitor" aria-label="Stem relay" hidden>
       <div id="remix" hidden>
         <label>Vocals <select data-route="vocals"><option value="0" selected>A</option><option value="1">B</option><option value="2">C</option><option value="-1">Off</option></select></label>

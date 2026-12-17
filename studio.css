@@ -100,6 +100,11 @@ input::placeholder { color: #ece8ffcc; }
   margin-bottom: var(--gap); gap: 8px; background: linear-gradient(110deg,#51458e,#6474ce 65%,#ba80cb);
 }
 .stage canvas { mix-blend-mode: screen; opacity: .94; }
+#blend-monitor:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; background:#15133575; padding:10px 15px; margin-bottom:var(--gap); border-radius:14px; font-size:13px; }
+#blend-monitor label { display:flex; align-items:center; gap:6px; font-weight:600; }
+#blend-monitor input, #blend-progress { accent-color:#94ffe3; }
+#blend-plan { flex:1; min-width:230px; line-height:1.5; }
+#blend-progress { height:8px; width:120px; }
 #relay-monitor {
   margin: 0 0 var(--gap); padding: 11px 16px; border-radius: 17px;
   border: 1px solid #ffffff40; background: linear-gradient(108deg,#312967ba,#292e69a6);

@@ -22,7 +22,8 @@
     "test:effects": "electron checks/effects.cjs",
     "test:monitor": "electron checks/monitor.cjs",
     "test:midi": "electron checks/midi.cjs",
-    "test:scratch": "electron checks/scratch.cjs"
+    "test:scratch": "electron checks/scratch.cjs",
+    "test:transitions": "electron checks/transitions.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -66,6 +67,7 @@
       "turntable.js",
       "assets/*.jpg",
       "mixer.js",
+      "transitions.js",
       "mashup.js",
       "analysis-worker.js",
       "stretch-worker.js",
