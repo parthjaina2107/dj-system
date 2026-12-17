@@ -611,7 +611,7 @@
       this.startVoice(when, offset);
     }
 
-    startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
+    startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null, leadIn = 0, fadeOut = 0.006) {
       monitor.stop(this);
       const context = audio.context;
       const source = context.createBufferSource();
@@ -624,12 +624,13 @@
         source.loopEnd = phrase.rendered ? phrase.rendered.duration : phrase.offset + phrase.length;
       }
       source.playbackRate.value = phrase?.rendered ? 1 : this.rate;
+      const begin = when - leadIn;
       const envelope = context.createGain();
-      envelope.gain.setValueAtTime(0, when);
-      envelope.gain.linearRampToValueAtTime(1, when + 0.006);
+      envelope.gain.setValueAtTime(0, begin);
+      envelope.gain.linearRampToValueAtTime(1, leadIn ? when : when + 0.006);
       envelope.connect(this.channel.low);
       const sources = [source];
-      const voice = { source, sources, envelope, start: when };
+      const voice = { source, sources, envelope, start: begin };
       if (manual) {
         voice.dry = context.createGain();
         source.connect(voice.dry).connect(envelope);
@@ -674,11 +675,19 @@
       this.startedAt = when;
       this.voice = voice;
       for (const node of sources) {
-        node.start(when, phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position);
+        let offset = phrase?.rendered ? (phrase.phase ?? 0) / this.rate % source.buffer.duration : this.position;
+        if (leadIn) {
+          // Roll the incoming loop back by the fade length. Its intended sample
+          // reaches the downbeat exactly as the outgoing voice reaches zero.
+          const span = source.loopEnd-source.loopStart;
+          const phase = offset-source.loopStart-leadIn*source.playbackRate.value;
+          offset = source.loopStart + ((phase % span) + span) % span;
+        }
+        node.start(begin,offset);
       }
       if (manual && this.track.stems) this.attachStems(when, this.position);
       if (phrase) {
-        envelope.gain.setValueAtTime(1, stopTime - 0.006);
+        envelope.gain.setValueAtTime(1, stopTime - fadeOut);
         envelope.gain.linearRampToValueAtTime(0, stopTime);
         for (const node of sources) node.stop(stopTime);
       } else if (endPosition < this.duration) source.stop(when + (endPosition - this.position) / this.rate);
@@ -1410,7 +1419,9 @@
       const segments = [];
       for (const [i, phrase] of phrases.entries()) {
         const stop = phrases[i + 1]?.start ?? plan.end;
-        deck.startVoice(when + phrase.start, phrase.offset + (phrase.phase ?? 0), deck.duration, phrase, when + stop);
+        const overlap = 0.018;
+        deck.startVoice(when + phrase.start, phrase.offset + (phrase.phase ?? 0), deck.duration,
+          phrase, when + stop, i ? overlap : 0, phrases[i+1] ? overlap : 0.006);
         const { source, envelope, start: startedAt } = deck.voice;
         segments.push({ source, sources: deck.voice.sources, envelope, start: startedAt });
         deck.voice.segments = segments;

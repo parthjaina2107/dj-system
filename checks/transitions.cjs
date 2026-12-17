@@ -2,7 +2,7 @@
 const {app,BrowserWindow}=require("electron");
 const assert=require("node:assert/strict");
 const path=require("node:path");
-async function render(stop,bass) {
+async function render(stop,bass,phrase) {
   const rate=24000, starts=[];
   const $=s=>document.querySelector(s);
   let ctx,index=0;
@@ -17,7 +17,8 @@ async function render(stop,bass) {
     }
     createDynamicsCompressor(){return Object.assign(this.createGain(),{threshold:{},ratio:{}});}
     async decodeAudioData() {
-      const b=this.createBuffer(1,12*rate,rate);
+      const b=this.createBuffer(1,(phrase?40:12)*rate,rate);
+      if(phrase){ b.getChannelData(0).fill(index++===0?0.1:0); return b; }
       const hz=(bass ? [60,80,100] : [880,1100,1320])[index++];
       const data=b.getChannelData(0);
       for(let i=0;i<data.length;i++) data[i]=0.2*Math.sin(i*hz*2*Math.PI/rate);
@@ -32,7 +33,7 @@ async function render(stop,bass) {
     throw Error($("#blend-plan").textContent+" "+$("#status").textContent);
   }
   const mode=$("#set-length");
-  mode.value="30";
+  mode.value=phrase?"smart":"30";
   mode.dispatchEvent(new Event("change"));
   const decks=[...document.querySelectorAll(".deck")];
   for(const deck of decks) {
@@ -60,6 +61,12 @@ async function render(stop,bass) {
   }
   const data=(await output).getChannelData(0);
   await wait(()=>!mode.disabled);
+  if (phrase) {
+    const edge=Math.round((starts[0]+16)*rate);
+    const before=data[edge-1000];
+    const join=data.subarray(edge-480,edge+1);
+    return {before,min:Math.min(...join)/before,max:Math.max(...join)/before};
+  }
   const rms=t=>{
     let energy=0;
     const start=Math.round((starts[0]+t)*rate);
@@ -73,6 +80,10 @@ async function render(stop,bass) {
 }
 app.whenReady().then(async()=>{
   const w=new BrowserWindow({show:false,webPreferences:{partition:"mix-test",backgroundThrottling:false}});
+  await w.loadFile(path.resolve("index.html"));
+  const join=await w.webContents.executeJavaScript("("+render.toString()+")(17,false,true)",true);
+  console.log("Phrase join",join);
+  assert.ok(join.before>0 && join.min>0.995 && join.max<1.005);
   for(const [stop,bass] of [[0,false],[0,true],[10,true],[0.5,false]]){
     await w.loadFile(path.resolve("index.html"));
     const result=await w.webContents.executeJavaScript("("+render.toString()+")("+stop+","+bass+")",true);
