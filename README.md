@@ -1,4 +1,4 @@
-# DJ System 2.0.0
+# DJ System 2.1.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -96,6 +96,15 @@ Keep each WAV and its matching **.djclip.json** file together in **Music / DJ Sy
 Opening Sampler restores the four assignments on this PC. They refer to the original WAV and selected time range, independently of saved sets. Keep the WAV in place. If it moves, restore it or reassign the pad. Assignments retain the title shown when assigned. No audio is copied into settings.
 
 Run **npm run test:sampler** for rendered stereo checks at 44.1 and 48 kHz, and **npm run test:capture** to verify pad recall, keyboard triggering, clearing and sampler-only recording.
+
+### Step sequencer
+
+1. Assign samples to pads in **Recordings**, then open **Sampler → Sequencer**. Start a deck with a known BPM before launching a pattern.
+2. Choose a pattern slot from A–D. Each row uses the corresponding sampler pad. Each column is a sixteenth note. For a simple rhythm, put a kick on steps 1, 5, 9 and 13, a clap on 5 and 13, and a hi-hat on 3, 7, 11 and 15. Click a cell again to remove a hit. **Undo** restores the last grid edit, including **Clear grid**.
+3. Choose **Auto** or a deck as the clock. Select **Instant**, **Next beat** or **Next bar**. Repeat the same bar once, twice or four times. **Play pattern** starts only when every used pad has audio. Each hit plays at its original speed until its sample ends, its next hit or the end of the pattern.
+4. Close the editor to keep mixing. The button beside **Sequencer** starts or stops the selected pattern. **Stop samples** also stops unrelated sampler pads. Changing the clock deck's tempo, seeking or pausing it cancels the pattern.
+
+The grid, launch settings and clock for each slot save locally. All slots share the same four pad assignments. Reassigning a pad changes its sound in every pattern. Reopening the app never starts playback.
 
 ## Save and reopen a set
 
