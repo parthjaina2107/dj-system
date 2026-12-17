@@ -6,6 +6,22 @@ app.whenReady().then(async()=>{
   await win.loadFile(path.resolve("index.html"));
   await win.webContents.executeJavaScript(`(async()=>{
     for (const rate of [44100,48000]) {
+      const clock = new OfflineAudioContext(2,rate*3,rate);
+      const deck = {letter:"C",voice:{},bpm:120,rate:1,startedAt:0,audible:true,beatOrigin:0.125,positionAt:()=>0};
+      const timed = sampleBank(()=>({context:clock,mixBus:clock.destination}),()=>{},[deck]);
+      const pulse = clock.createBuffer(1,rate/10,rate);
+      pulse.getChannelData(0).fill(1);
+      timed.assign(0,pulse);
+      timed.assign(1,pulse);
+      await timed.trigger(0,{grid:"beat",reference:"C",hits:8});
+      await timed.trigger(1,{grid:"bar",hits:4});
+      timed.stop(1);
+      const samples = (await clock.startRendering()).getChannelData(0);
+      const attacks=[];
+      for(let i=1;i<samples.length;i++) if(samples[i]>0 && samples[i-1]===0) attacks.push(i);
+      if(attacks.length!==8 || attacks.some((n,i)=>Math.abs(n-(0.125+i*0.25)*rate)>2))
+        throw Error("Launch timing "+attacks);
+      if(samples.some(v=>v>0.501)) throw Error("Cancelled hit leaked");
       const context = new OfflineAudioContext(2,rate/4,rate);
       const mixBus = context.createGain();
       mixBus.connect(context.destination);

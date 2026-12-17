@@ -1,9 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {sampleBank} = require("../sampler.js");
+const {sampleBank,samplePlan} = require("../sampler.js");
 
-function rig(){
+function rig(decks=[]){
   const sources = [], gains = [];
   const context = {
     currentTime:1,
@@ -15,15 +15,50 @@ function rig(){
       return node;
     },
     createBufferSource(){
-      const node = {context,connect:target=>target,disconnect(){},start(){},stop(t){this.end=t;}};
+      const node = {context,connect:target=>target,disconnect(){},start(t,offset,length){this.startTime=t;this.length=length;},stop(t){this.end=t;}};
       sources.push(node);
       return node;
     }
   };
   const mixBus = {};
-  const bank = sampleBank(()=>({context,mixBus}),()=>{});
+  const bank = sampleBank(()=>({context,mixBus}),()=>{},decks);
   return {sources,gains,context,bank,mixBus};
 }
+function anchor(letter) {
+  return {letter,bpm:100,rate:1.2,beatOrigin:1,startedAt:0,audible:true,voice:{},positionAt:()=>1.9};
+}
+test("beat and bar clocks respect cue, playback rate, negative phase and manual choice",()=>{
+  const decks = ["A","B","C"].map(anchor);
+  for(const reference of ["A","B","C"]) {
+    const plan = samplePlan(1,decks,{grid:"beat",reference,hits:8});
+    assert.equal(plan.deck.letter,reference);
+    assert.equal(plan.start,1.25);
+    assert.equal(plan.interval,0.25);
+  }
+  assert.equal(samplePlan(1,decks,{grid:"bar"}).start,2.25);
+  decks[0].positionAt=()=>0.7;
+  assert.equal(samplePlan(1,decks,{grid:"beat"}).start,1.25);
+  decks[0].audible=false;
+  decks[1].bpm=null;
+  assert.equal(samplePlan(1,decks,{grid:"beat"}).deck.letter,"C");
+  assert.equal(samplePlan(1,decks,{grid:"beat",reference:"B"}),null);
+  assert.equal(samplePlan(1,[],{grid:"now",hits:4}),null);
+});
+test("a tempo change cancels every remaining repeat without cutting unrelated pads",async()=>{
+  const deck = anchor("A");
+  const {bank,sources,context} = rig([deck]);
+  bank.assign(0,{duration:2});
+  bank.assign(1,{duration:1});
+  await bank.trigger(0,{grid:"beat",hits:8});
+  await bank.trigger(1);
+  assert.deepEqual(sources.slice(0,8).map(s=>s.startTime),Array.from({length:8},(_,i)=>1.25+i*0.25));
+  assert.ok(sources.slice(0,8).every(s=>s.length===0.25));
+  context.currentTime = 1.3;
+  deck.rate=1;
+  bank.refresh();
+  assert.ok(sources.slice(1,8).every(s=>s.end===1.3));
+  assert.equal(sources[8].end,undefined);
+});
 test("pads share a level on the master bus and retriggers retire only the old voice",async ()=>{
   const {bank,sources,gains,mixBus} = rig();
   assert.equal(await bank.trigger(0),false);

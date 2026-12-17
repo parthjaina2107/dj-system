@@ -1,7 +1,24 @@
 "use strict";
 
+// Snapshot the deck grid once so every hit uses the same audio clock.
+function samplePlan(now, decks, {grid="now",reference="",hits=1}={}) {
+  if (!["now","beat","bar"].includes(grid) || ![1,4,8].includes(hits)) return null;
+  if (grid==="now" && hits===1) return {start:now,hits,interval:0};
+  const deck = decks.find(d=>(!reference || d.letter===reference) && d.audible &&
+    d.startedAt<=now && Number.isFinite(d.bpm*d.rate) && d.bpm*d.rate>0);
+  if (!deck) return null;
+  const beat = 60/(deck.bpm*deck.rate);
+  const period = grid==="bar" ? 4*beat : beat;
+  const elapsed = (deck.positionAt(now)-deck.beatOrigin)/deck.rate;
+  if (!Number.isFinite(elapsed)) return null;
+  // Leave enough lead time to schedule the attack before its render block.
+  const delay = Math.ceil((elapsed+0.012)/period)*period-elapsed;
+  return {start:grid==="now" ? now : now+delay,hits,interval:4*beat/hits,
+    deck,clock:deck.voice,bpm:deck.bpm*deck.rate,origin:deck.beatOrigin};
+}
+
 // Each trigger owns its envelope. A retiring source cannot clear a newer voice.
-function sampleBank(getAudio, render) {
+function sampleBank(getAudio, render, decks=[]) {
   const pads = Array.from({length:4},()=>({version:0}));
   let bus, volume = 0.5;
   function level(value) {
@@ -13,10 +30,10 @@ function sampleBank(getAudio, render) {
     const old = pad.voice;
     if (!old) return;
     pad.voice = null;
-    const t = old.source.context.currentTime;
-    old.gain.setValueAtTime(1,t);
-    old.gain.linearRampToValueAtTime(0,t+0.008);
-    old.source.stop(t+0.009);
+    const t = old.gate.context.currentTime;
+    old.gate.gain.setValueAtTime(1,t);
+    old.gate.gain.linearRampToValueAtTime(0,t+0.008);
+    for (const [source,start] of old.sources) source.stop(start>t ? t : t+0.009);
   }
   function stop(index) {
     const pad = pads[index];
@@ -33,47 +50,66 @@ function sampleBank(getAudio, render) {
     pad.label = label;
     render(index,pad);
   }
-  async function trigger(index) {
+  async function trigger(index,options) {
     const pad = pads[index];
     if (!pad.buffer) return false;
     const version = ++pad.version;
     const {context,mixBus} = getAudio();
     if (context.state==="suspended" && !context.startRendering) await context.resume();
     if (version!==pad.version) return false;
+    const plan = samplePlan(context.currentTime,decks,options);
+    if (!plan) return false;
     if (!bus) {
       bus = context.createGain();
       bus.gain.value = volume;
       bus.connect(mixBus);
     }
-    const source = context.createBufferSource();
-    const envelope = context.createGain();
-    const gain = envelope.gain;
-    source.buffer = pad.buffer;
-    const gate = context.createGain();
-    source.connect(envelope).connect(gate);
-    gate.connect(bus);
     release(pad);
-    const t = context.currentTime, duration = pad.buffer.duration;
+    const gate = context.createGain();
+    gate.connect(bus);
+    const voice = pad.voice = {...plan,gate,sources:new Map()};
+    const duration = plan.hits===1 ? pad.buffer.duration : Math.min(plan.interval,pad.buffer.duration);
     const fade = Math.min(0.008,duration/3);
-    gain.setValueAtTime(0,t);
-    gain.linearRampToValueAtTime(1,t+fade);
-    gain.setValueAtTime(1,t+duration-fade);
-    gain.linearRampToValueAtTime(0,t+duration);
-    source.onended = () => {
-      source.disconnect();
-      envelope.disconnect();
-      gate.disconnect();
-      if (pad.voice?.source===source) {
-        pad.voice = null;
-        render(index,pad);
-      }
-    };
-    source.start(t);
-    pad.voice = {source,gain:gate.gain};
+    for (let i=0;i<plan.hits;i++) {
+      const t = plan.start + i*plan.interval;
+      const source = context.createBufferSource();
+      const envelope = context.createGain();
+      const gain = envelope.gain;
+      source.buffer = pad.buffer;
+      source.connect(envelope).connect(gate);
+      gain.setValueAtTime(0,t);
+      gain.linearRampToValueAtTime(1,t+fade);
+      gain.setValueAtTime(1,t+duration-fade);
+      gain.linearRampToValueAtTime(0,t+duration);
+      voice.sources.set(source,t);
+      source.onended = () => {
+        source.disconnect();
+        envelope.disconnect();
+        voice.sources.delete(source);
+        if (voice.sources.size) return;
+        gate.disconnect();
+        if (pad.voice===voice) {
+          pad.voice = null;
+          render(index,pad);
+        }
+      };
+      source.start(t,0,duration);
+    }
     render(index,pad);
     return true;
   }
-  return {assign,trigger,stop,level,stopAll:()=>pads.forEach((_,i)=>stop(i)),
+  function stopFor(deck) {
+    pads.forEach((p,i)=>{ if (p.voice?.deck===deck) stop(i); });
+  }
+  function refresh() {
+    pads.forEach((p,i)=>{
+      const v = p.voice, d = v?.deck;
+      if (!d) return;
+      if (!d.audible || d.voice!==v.clock || d.bpm*d.rate!==v.bpm || d.beatOrigin!==v.origin) stop(i);
+      else render(i,p);
+    });
+  }
+  return {assign,trigger,stop,level,stopFor,refresh,stopAll:()=>pads.forEach((_,i)=>stop(i)),
     active:()=>pads.some(p=>p.voice)};
 }
 
@@ -169,4 +205,4 @@ function installSampler(getAudio) {
   };
 }
 
-if (typeof module!=="undefined") module.exports = {sampleBank};
+if (typeof module!=="undefined") module.exports = {sampleBank,samplePlan};
