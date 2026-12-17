@@ -387,4 +387,4 @@ function planRelay(plan, energies, keys = []) {
   return plan;
 }
 
-if (typeof module !== "undefined") module.exports = { planMashup, planVocals, planRelay, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };
+if (typeof module !== "undefined") module.exports = { tempoRatio, planMashup, planVocals, planRelay, phrasePosition, estimateBeat, analyzeTrack, pickPhrases, estimateKey, keysClash };

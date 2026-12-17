@@ -1,0 +1,116 @@
+"use strict";
+
+// Inputs are in source seconds. All event times returned are in mix seconds.
+function sectionStats(track, offset, length) {
+  const {frames,frameTime} = track.analysis || {};
+  if (!frames?.length) return null;
+  const first = Math.max(0, Math.floor(offset/frameTime));
+  const last = Math.min(frames.length, Math.ceil((offset+length)/frameTime));
+  let energy=0, bass=0, body=0, attack=0;
+  for (let i=first;i<last;i++) {
+    const f=frames[i];
+    energy+=f.level*f.level;
+    bass+=f.bass*f.bass;
+    body+=f.body*f.body;
+    attack+=f.attack;
+  }
+  const count=last-first;
+  if (count<=0) return null;
+  return {level:Math.sqrt(energy/count), bass:bass/(energy||1), body:body/(energy||1), attack:attack/count};
+}
+
+function pickEntry(track, span) {
+  if (track.hasCue) return track.cue;
+  if (!span) return 0;
+  const beat=track.bpm ? 60/track.bpm : 0.5;
+  const first=(track.beatOrigin||0)%beat;
+  if (!track.analysis?.frames?.length) return first<track.duration ? first : 0;
+  const full=sectionStats(track,0,track.duration);
+  if (!full?.level) return 0;
+  const width=Math.min(span,track.duration);
+  let best=0, score=-Infinity;
+  // Keep the opening if it's usable. Otherwise prefer a sustained, rhythmic
+  // passage with audio at both ends, without chasing the loudest instant.
+  const last=Math.max(0,track.duration-Math.min(width, Math.max(width*0.85,8)));
+  const step=beat*4;
+  const base=first<track.duration ? first : 0;
+  for (let n=0;n===0 || base+n*step<=last;n++) {
+    const offset=base+n*step;
+    const end=Math.min(track.duration,offset+width);
+    const edge=Math.min(beat*4,(end-offset)/3);
+    const head=sectionStats(track,offset,edge);
+    const tail=sectionStats(track,end-edge,edge);
+    const body=sectionStats(track,offset,end-offset);
+    if (!head || !tail || !body) continue;
+    const level=x=>Math.min(1,x.level/full.level);
+    const value=level(head)*2+level(tail)+level(body)+
+      Math.min(1,head.attack/Math.max(full.attack,0.0001))*0.35 -
+      Math.min(1,offset/track.duration)*0.35;
+    if (value>score) { best=offset; score=value; }
+  }
+  return best;
+}
+
+function planSequence(tracks, limit, smartOrder=false) {
+  const {tempoRatio,keysClash}=typeof module!=="undefined" ? require("./mashup.js") : window;
+  const choices=tracks.map((t,index)=>({ ...t,index }));
+  function cost(a,b) {
+    const tempo=a.bpm && b.bpm ? Math.abs(tempoRatio(a.bpm,b.bpm)-1) : 0.1;
+    const key=a.key && b.key ? Number(keysClash(a.key,b.key)) : 0.5;
+    return Math.min(0.4,tempo)*5 + key*0.45 + (tempo>0.08 ? 0.6 : 0);
+  }
+  if (smartOrder && choices.length===3) {
+    const [a,b,c]=choices;
+    if (cost(a,c)+cost(c,b)+0.01 < cost(a,b)+cost(b,c)) choices.splice(1,2,c,b);
+  }
+  const items=[];
+  for (const track of choices) {
+    const prev=items.at(-1);
+    const ratio=prev?.bpm && track.bpm ? tempoRatio(prev.bpm,track.bpm) : null;
+    const certain=!track.uncertain && !prev?.uncertain;
+    const sync=certain && ratio!=null && ratio>=0.92 && ratio<=1.08;
+    const rate=sync ? ratio : track.rate;
+    const bpm=sync ? prev.bpm : track.bpm ? track.bpm*rate : null;
+    const offset=pickEntry(track,limit*rate);
+    const available=(track.duration-offset)/rate;
+    if (!(available>=0.1)) throw Error("Deck "+track.letter+" needs at least 0.1 s after its cue.");
+    const length=Math.min(available,limit||available);
+    const item={index:track.index,rate,bpm,offset,length,start:0,uncertain:track.uncertain,
+      key:track.key,level:sectionStats(track,offset,length*rate)?.level,trim:1};
+    if (prev) {
+      const clash=keysClash(prev.key,track.key);
+      const beat=sync ? 60/bpm : null;
+      const max=Math.min(prev.length/3,length/3);
+      const desired=Math.min(max,sync ? beat*(clash ? 4 : 16) : 1.5);
+      let overlap=desired;
+      let aligned=false;
+      if (sync) {
+        // Round the entry, not the exit, onto the outgoing grid.
+        const old=choices[items.length-1];
+        const incoming=((track.hasCue ? track.cue : track.beatOrigin||0)-offset)/rate;
+        const origin=((old.hasCue ? old.cue : old.beatOrigin||0)-prev.offset)/prev.rate - incoming;
+        for (const unit of [4*beat,beat]) {
+          const entry=origin+Math.round((prev.length-desired-origin)/unit)*unit;
+          const candidate=prev.length-entry;
+          if (candidate>=desired*0.6 && candidate<=max+1e-7) { overlap=candidate; aligned=true; break; }
+        }
+      }
+      if (!aligned) overlap=Math.min(overlap,1.5);
+      item.start=prev.end-overlap;
+      const outgoing=choices[items.length-1];
+      const tail=sectionStats(outgoing,prev.offset+(prev.length-overlap)*prev.rate,overlap*prev.rate);
+      const head=sectionStats(track,offset,overlap*rate);
+      item.mix={overlap,sync:aligned,clash,bassSwap:aligned && overlap>=2*beat && head?.bass>0.12 && tail?.bass>0.12};
+    }
+    item.end=item.start+length;
+    items.push(item);
+  }
+  const levels=items.map(t=>t.level).filter(x=>x>0.003);
+  if (levels.length>1) {
+    const reference=Math.min(...levels);
+    for (const t of items) if (t.level>reference) t.trim=Math.max(0.63,reference/t.level);
+  }
+  return items;
+}
+
+if (typeof module!=="undefined") module.exports={planSequence,pickEntry,sectionStats};

@@ -1,0 +1,42 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {planSequence}=require("../transitions.js");
+function track(letter,bpm=120,quiet=0,level=0.1) {
+  const frames=Array.from({length:1200},(_,i)=>({
+    level:i<quiet*20 ? 0 : level, attack:i%10 ? 0 : 0.1, bass:level*0.7, body:level*0.6
+  }));
+  return {letter,bpm,rate:1,beatOrigin:0,duration:60,analysis:{frames,frameTime:0.05}};
+}
+test("find active sections but preserve a manual cue at zero and full-length intros",()=>{
+  const pool=[track("A",120,12),track("B")];
+  assert.equal(planSequence(pool,30)[0].offset,12);
+  assert.equal(planSequence(pool,0)[0].offset,0);
+  assert.equal(planSequence([{...pool[0],cue:0,hasCue:true},pool[1]],30)[0].offset,0);
+  assert.throws(()=>planSequence([{...pool[0],cue:60,hasCue:true},pool[1]],30),/Deck A/);
+});
+test("optional order keeps first deck and chooses closer tempo and key",()=>{
+  const pool=[track("A"),track("B",164),track("C",122)];
+  assert.deepEqual(planSequence(pool,30).map(t=>t.index),[0,1,2]);
+  assert.deepEqual(planSequence(pool,30,true).map(t=>t.index),[0,2,1]);
+  const keys=[0,1,7].map(root=>({...track("A"),key:{root}}));
+  assert.deepEqual(planSequence(keys,30,true).map(t=>t.index),[0,2,1]);
+  assert.ok(planSequence(keys,30)[1].mix.clash);
+});
+test("bar-aligned overlap, half-time sync, bounded attenuation and uncertain fallback",()=>{
+  const [a,b,c]=planSequence([track("A"),track("B",61,0,0.28),{...track("C"),uncertain:true}],30);
+  assert.equal(b.start,22);
+  assert.equal(b.rate,120/122);
+  assert.ok(b.mix.bassSwap && b.mix.sync);
+  assert.equal(b.trim,0.63);
+  assert.equal(a.trim,1);
+  assert.equal(c.mix.sync,false);
+  assert.ok(c.mix.overlap<=1.5);
+});
+test("short tracks keep positive overlaps without stacking three transitions",()=>{
+  for(const duration of [0.11,0.2,1,2,3.1,7,17,30]){
+    const [a,b,c]=planSequence(["A","B","C"].map(x=>({...track(x),duration})),30);
+    assert.ok(b.start<a.end && c.start<b.end && c.start>a.end);
+    if (duration<1) assert.equal(b.mix.sync,false);
+  }
+});
