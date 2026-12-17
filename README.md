@@ -1,4 +1,4 @@
-# DJ System 1.6.0
+# DJ System 1.7.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -66,6 +66,8 @@ Click **Rec** to start recording the stereo master after compression. Click the 
 
 Open **My library → Recordings** to browse completed DJ System WAVs in **Music / DJ System**. The list uses the original filenames and shows the newest first. **Show original** opens Explorer. Active recordings are excluded.
 
+- Drag across the waveform in either direction to select a range. Click to adjust the closer edge. Orange lines indicate markers. **Zoom selection** redraws that region in more detail. **Zoom out** keeps the selection, while **Reset** selects the entire take. The waveform samples up to 512 windows, so short peaks can be missed at wide zoom levels.
+- **Start** and **End** preview the first or last ten seconds of the selection, or the whole selection if shorter. Playback goes to the master output and follows its volume. Pause all decks and stop recording, Auto DJ and stem processing first. Click **Stop**, change the range or close Recordings to cancel. Previewing creates no clip files.
 - Pick **From** and **To** markers or enter seconds. **Save clip** writes a new WAV in **Music / DJ System / Clips** with the same sample rate and bit depth. It leaves the original unchanged and works without FFmpeg.
 - **Load paused** replaces the selected paused deck. Stop Auto DJ and wait for stem processing or other imports to finish. Loading a whole take uses the original file. Loading part of it saves a separate clip so saved sets can reopen it later. Keep that file in place.
 - The first four markers within the selection become hot cues relative to the start. The end marker is excluded. Keep the original .txt label file beside the WAV for marker selection.
