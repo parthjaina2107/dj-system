@@ -1,5 +1,5 @@
 "use strict";
-function installTakes(decks, busy) {
+function installTakes(decks, getAudio, busy) {
   const api = window.musicSources.takes;
   const dialog = document.getElementById("takes");
   const el = id => document.getElementById("takes-" + id);
@@ -11,8 +11,20 @@ function installTakes(decks, busy) {
     const iso = item.name.slice(4,-4).replace(/T(\d+)-(\d+)-(\d+)-/, "T$1:$2:$3.");
     return "Mix · " + new Date(iso).toLocaleString();
   };
+  const editor = installTakeEditor({el,dialog,api,range,getAudio,
+    blocked: () => busy() || decks.some(d=>d.voice) ||
+      document.getElementById("record").getAttribute("aria-pressed")==="true",
+    setRange(a,b) {
+      start.value = a/take.rate;
+      end.value = b/take.rate;
+      el("from").value = a===0 ? "0" : "";
+      el("to").value = b===take.frames ? String(b) : "";
+      update();
+    }
+  });
   async function run(action) {
     if (locked) return;
+    editor.stop();
     locked = dialog.inert = true;
     try { await action(); }
     catch { note.textContent = "Could not open or save the mix. Check the recording and available disk space."; }
@@ -29,6 +41,7 @@ function installTakes(decks, busy) {
     const frames = selection.end - selection.start;
     const valid = selection.start >= 0 && selection.end <= take.frames && frames > 0;
     const size = frames * take.bits / 4;
+    editor.update(valid);
     el("save").disabled = !valid;
     el("info").textContent = !valid ? "Choose an end after the start, within this recording." :
       (frames / take.rate).toFixed(2) + " s · " + (size / 1048576).toFixed(2) + " MiB" +
@@ -55,6 +68,7 @@ function installTakes(decks, busy) {
         update();
       };
     }
+    editor.select(take);
     update();
   }
   list.onchange = select;

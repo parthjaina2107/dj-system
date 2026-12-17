@@ -14,7 +14,17 @@ app.whenReady().then(async () => {
   connectRecorder(win,isMixer,store);
   await win.loadFile(path.resolve("index.html"));
   const file = await win.webContents.executeJavaScript(`(async () => {
+    const previews = [];
     window.AudioContext = class extends AudioContext {
+      createBufferSource() {
+        const node = super.createBufferSource();
+        const start = node.start.bind(node);
+        node.start = (...args) => {
+          previews.push(node.buffer.duration);
+          return start(...args);
+        };
+        return node;
+      }
       createGain() {
         const node = super.createGain();
         if (!this.tone) {
@@ -36,6 +46,7 @@ app.whenReady().then(async () => {
     document.querySelector("#depth").click();
     rec.click();
     await wait(()=>rec.textContent.startsWith("■ 0:01"));
+    const $ = id=>document.getElementById("takes-"+id);
     const pause = document.querySelector("#pause-take");
     const mark = document.querySelector("#mark-take");
     mark.click();
@@ -50,16 +61,42 @@ app.whenReady().then(async () => {
     rec.click();
     const wav = document.querySelector("#show-take");
     await wait(()=>!wav.hidden);
-    const $ = id=>document.getElementById("takes-"+id);
     for (let i=0;i<3;i++) {
       $("open").click();
       await wait(()=>!$("editor").hidden && !document.getElementById("takes").inert);
       if ($("list").value === "" || $("list").selectedOptions[0].text.includes("Invalid")) throw Error("Take date");
+      await wait(()=>$("wave").dataset.ready==="true");
+      if (i===0) {
+        const wave = $("wave");
+        const rect = wave.getBoundingClientRect();
+        const pointer = (type,x)=>wave.dispatchEvent(new PointerEvent(type,{
+          isPrimary:true, pointerId:42, clientX:rect.left+rect.width*x, bubbles:true
+        }));
+        wave.setPointerCapture = () => {};
+        pointer("pointerdown",0.8);
+        pointer("pointermove",0.2);
+        pointer("pointerup",0.2);
+        const length = $("end").valueAsNumber-$("start").valueAsNumber;
+        if (Math.abs(length/Number($("end").max)-0.6)>0.01) throw Error("Reverse trim");
+        $("zoom").click();
+        await wait(()=>$("wave").dataset.ready==="true" && !$("full").disabled);
+        $("head").click();
+        await wait(()=>$("head").textContent.includes("Stop"));
+        if (Math.abs(previews.at(-1)-length)>0.001) throw Error("Preview range");
+        $("head").click();
+        $("tail").click();
+        $("reset").click();
+        await wait(()=>$("wave").dataset.ready==="true");
+        if (!$("full").disabled || $("tail").textContent.includes("Stop")) throw Error("Preview reset");
+      }
       if (i===2) {
         $("from").selectedIndex=1;
         $("from").dispatchEvent(new Event("change"));
         $("to").selectedIndex=2;
         $("to").dispatchEvent(new Event("change"));
+        $("tail").click();
+        await wait(()=>$("tail").textContent.includes("Stop"));
+        await wait(()=>!$("tail").textContent.includes("Stop"));
       }
       $("decks").children[i+1].click();
       await wait(()=>!document.getElementById("takes").open);
@@ -68,7 +105,17 @@ app.whenReady().then(async () => {
           deck.querySelectorAll('[data-part="hotCues"] [data-set="true"]').length!==(i===2?1:2))
         throw Error("Take, pads or paused state on deck " + i);
     }
-    return wav.title;
+    const first = wav.title;
+    rec.click();
+    await wait(()=>rec.getAttribute("aria-pressed")==="true");
+    $("open").click();
+    await wait(()=>!$("editor").hidden && !document.getElementById("takes").inert);
+    if (!$("head").disabled || !$("tail").disabled || $("list").options.length!==1)
+      throw Error("Recording preview guard");
+    $("close").click();
+    rec.click();
+    await wait(()=>!wav.hidden && wav.title!==first);
+    return first;
   })()`,true);
   const wav = await fs.readFile(file);
   const labels = await fs.readFile(file.slice(0,-4)+".txt","utf8");
@@ -92,6 +139,6 @@ app.whenReady().then(async () => {
   const mp3 = await exportMp3(file);
   assert.ok((await fs.stat(mp3)).size>10000);
   await fs.rm(dir,{recursive:true});
-  console.log("24-bit live master, bit-exact FLAC and MP3 passed");
+  console.log("Waveform trim, zoom, previews, deck loads, 24-bit capture, bit-exact FLAC and MP3 passed");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});

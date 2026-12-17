@@ -95,6 +95,7 @@ async function exercise(seconds) {
     };
     await open();
     const targets = [...document.querySelectorAll("#takes-decks button")];
+    if (!$("#takes-head").disabled || !$("#takes-tail").disabled) throw Error("Live preview guard");
     if (targets.length!==3 || targets.some(b=>!b.disabled)) throw Error("Playing deck not protected");
     $("#takes-close").click();
     $("#play-mix").click();
@@ -104,6 +105,12 @@ async function exercise(seconds) {
       if (i===2) {
         $("#takes-from").selectedIndex = 1;
         $("#takes-from").dispatchEvent(new Event("change"));
+      }
+      if (i===0) {
+        await until(()=>$("#takes-wave").dataset.ready==="true");
+        $("#takes-tail").click();
+        await until(()=>$("#takes-tail").textContent.includes("Stop"));
+        $("#takes-tail").click();
       }
       button.click();
       await until(()=>!$("#takes").open);

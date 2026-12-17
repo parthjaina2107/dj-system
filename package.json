@@ -80,6 +80,7 @@
       "recording.cjs",
       "takes.cjs",
       "capture-worklet.js",
+      "take-editor.js",
       "recorder.js",
       "sets.cjs",
       "sets.js",
