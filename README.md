@@ -1,8 +1,18 @@
-# DJ System 1.1.0
+# DJ System 1.2.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Headphones, MIDI and vinyl
+
+**Audio & MIDI** sits beside the stage controls.
+
+- **Headphone preview** requires a second Windows playback device. Leave the master on the Windows default. Select a separate device in Audio & MIDI, start with a low preview level, close the panel and click **Headphones** on one deck. The original audio starts at the current position and follows the initial deck speed. This independent player bypasses the deck effects, faders and master recording. The button stops preview. Changing devices or starting an automatic set stops it too. If only one output is available, preview stays disabled.
+- **MIDI Learn** starts off. Click **Scan inputs**, select a controller and choose an action. Press **Learn** and move a knob or press a pad. Close the panel to control the mixer. Assignments are saved locally for that input. Choose **MIDI off** to disconnect. Reconnecting requires selecting the input again. A disconnect leaves audio playing. The app accepts notes, absolute CC faders and relative jog CC values of 1 and 127 for 50 ms steps. The onscreen locks also apply to mapped controls.
+- **Scratch vinyl** is optional under Performance pads. Drag the record to hear short forward or reversed slices through that deck’s mixer channel. This sound goes to the master and recording, including when the deck is paused. Release to seek. A paused deck stays paused. With scratch disabled, dragging seeks silently on release. Arrow keys still work.
+
+Run `npm run test:monitor`, `npm run test:midi` and `npm run test:scratch` for simulated output isolation, controller events and record dragging. Check actual routing on your audio hardware before using it live.
 
 ## Performance pads and deck effects
 
