@@ -1,8 +1,18 @@
-# DJ System 1.2.0
+# DJ System 1.3.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Auto DJ transitions
+
+1. Load two or three songs. Select **Quick set · 30s**, **1 min per deck** or **Full tracks**. The transition preview shows the deck order, source positions and first handoff. Playback waits for **Auto DJ**.
+2. Leave **Smart order** off to use deck order. Turn it on to keep the first loaded deck and compare the two possible three-track sequences by tempo and estimated key compatibility. Check or correct the BPM and key in **EQ & tempo**.
+3. The short modes favor rhythmic passages with sound at both ends. **Set beat** overrides automatic entry selection, including at zero. Full tracks start at zero unless a cue is set. The mixer can attenuate a louder selection by up to 4 dB.
+4. During playback the monitor shows the next transition and its progress. Matching uses half-time and double-time alternatives within an 8% speed adjustment. Sequential speed changes also change pitch. **Beat blend** uses equal-power fades. **Bass swap** reduces competing lows for bass-heavy overlaps. Key clashes shorten blends. Uncertain grids and incompatible tempos use a short fade of up to 1.5 seconds.
+5. **Stop Auto DJ** cancels future entries and restores manual tempo, EQ and faders. In phrase modes an 18 ms overlap keeps sound continuous at section changes while preserving the position of the incoming beat.
+
+Run `npm run test:transitions` to check rendered handoffs and cancellation in Electron. With FFmpeg on PATH, `npm run demo:mix` renders a 56-second MP3 from three synthesized tracks at 120, 126 and 116 BPM. Listen for Deck B from 0:16 to 0:24 and Deck C from 0:32 to 0:40.
 
 ## Headphones, MIDI and vinyl
 
