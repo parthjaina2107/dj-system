@@ -1,4 +1,4 @@
-# DJ System 1.8.0
+# DJ System 1.9.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -80,6 +80,16 @@ Open **My library → Recordings → Clips** to browse saved WAV selections, inc
 Preview, zoom, trim and load clips with the same controls as mixes. Loading a whole clip reuses its file. Trimming a new clip carries over markers within the selection, including a marker exactly at its start. The first four become hot cues on the deck.
 
 Keep each WAV and its matching **.djclip.json** file together in **Music / DJ System / Clips** with their original filenames. The JSON stores the title, star and marker positions. Earlier clips can be named and starred, but markers that were never saved cannot be recovered. If a details file is unreadable, the WAV remains available and editing its details is disabled.
+
+## Live sampler
+
+1. In **My library → Recordings**, choose a mix or clip. Select up to 10 seconds, choose **Pad 1–4** and click **Assign pad**. This replaces that pad and opens **Sampler** without starting playback.
+2. Click a pad or press **Shift + 1–4** on the number row while Sampler is open. Shortcuts are disabled in dialogs and input fields. Each sample plays once immediately. Tap again to restart it. All four can play together alongside the decks.
+3. **Level** controls all samples, starting at 50%. The samples go through the master and into master recordings. **Stop samples** leaves the decks playing. Pausing the whole mix or ending Auto DJ also stops samples. **×** clears a pad without deleting its source.
+
+Opening Sampler restores the four assignments on this PC. They refer to the original WAV and selected time range, independently of saved sets. Keep the WAV in place. If it moves, restore it or reassign the pad. Assignments retain the title shown when assigned. No audio is copied into settings.
+
+Run **npm run test:sampler** for rendered stereo checks at 44.1 and 48 kHz, and **npm run test:capture** to verify pad recall, keyboard triggering, clearing and sampler-only recording.
 
 ## Save and reopen a set
 
