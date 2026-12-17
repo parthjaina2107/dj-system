@@ -106,28 +106,64 @@ function sampleBank(getAudio, render, decks=[]) {
       const v = p.voice, d = v?.deck;
       if (!d) return;
       if (!d.audible || d.voice!==v.clock || d.bpm*d.rate!==v.bpm || d.beatOrigin!==v.origin) stop(i);
-      else render(i,p);
+      else {
+        const step = Math.min(v.hits,Math.floor((v.gate.context.currentTime-v.start)/v.interval)+1);
+        if (step!==v.step) { v.step=step; render(i,p); }
+      }
     });
   }
   return {assign,trigger,stop,level,stopFor,refresh,stopAll:()=>pads.forEach((_,i)=>stop(i)),
     active:()=>pads.some(p=>p.voice)};
 }
 
-function installSampler(getAudio) {
+function installSampler(getAudio,decks) {
   const panel = document.getElementById("sampler");
   const level = document.getElementById("sample-level");
   const info = document.getElementById("sample-info");
   const api = window.musicSources?.takes;
   panel.hidden = !api;
   const slots = [];
+  const grid = document.getElementById("sample-grid");
+  const hits = document.getElementById("sample-hits");
+  const clock = document.getElementById("sample-clock");
+  const tempo = document.getElementById("sample-tempo");
+  const options = () => ({grid:grid.value,hits:Number(hits.value),reference:clock.value});
+  const tip = info.textContent;
+  function refresh() {
+    if (!panel.open) return;
+    const free = grid.value==="now" && hits.value==="1";
+    if (clock.disabled!==free) clock.disabled=free;
+    const plan = free || !decks.some(d=>d.audible) ? null :
+      samplePlan(getAudio().context.currentTime,decks,options());
+    const text = free ? "Free play" : plan ? "Deck "+plan.deck.letter+" · "+plan.bpm.toFixed(1)+" BPM" :
+      "Play a deck with BPM";
+    if (tempo.textContent!==text) tempo.textContent=text;
+  }
+  for (const control of [grid,hits,clock]) control.onchange = ()=>{
+    info.textContent = hits.value==="1" ? tip : "One bar · Each hit restarts the sample. Tap a running roll to stop.";
+    refresh();
+  };
+  let pulse;
   const bank = sampleBank(getAudio,(i,pad)=>{
     const {play,clear} = slots[i];
-    play.dataset.live = String(!!pad.voice);
-    play.textContent = (i+1)+" · "+(pad.label || "Empty");
+    const voice = pad.voice;
+    // Hidden windows may slow animation frames. Audio still runs on the Web Audio clock.
+    if (voice?.deck && !pulse) pulse = setInterval(()=>{
+      bank.refresh();
+      if (!bank.active()) { clearInterval(pulse); pulse = null; }
+    },32);
+    const queued = !!voice && voice.start > voice.gate.context.currentTime;
+    const rolling = voice?.hits>1;
+    play.dataset.queued = String(queued);
+    play.dataset.live = String(!!voice && !queued);
+    play.dataset.clock = voice?.deck?.letter || "";
+    slots[i].toggle = queued || rolling;
+    const label = queued ? "Queued" : rolling ? (voice.step || 1)+"/"+voice.hits : pad.label;
+    play.textContent = (i+1)+" · "+(label || "Empty");
     play.title = pad.buffer ? pad.label+" · "+pad.buffer.duration.toFixed(2)+" s · Shift + "+(i+1) : "Assign in Recordings";
     play.disabled = !pad.buffer;
     clear.hidden = !pad.buffer && !slots[i].saved;
-  });
+  },decks);
   function save(i) {
     try {
       const key = "dj.sample."+i;
@@ -156,7 +192,14 @@ function installSampler(getAudio) {
     clear.setAttribute("aria-label",clear.title);
     const slot = {play,clear,token:0};
     slots.push(slot);
-    play.onclick = () => bank.trigger(i).catch(()=>{ info.textContent = "Audio unavailable."; });
+    play.onclick = async () => {
+      if (slot.toggle) return bank.stop(i);
+      try {
+        const started = await bank.trigger(i,options());
+        if (!started) info.textContent = "Play the selected deck and set its BPM, or choose Instant and One shot.";
+        else info.textContent = slot.toggle ? "Tap again to cancel. Stop samples silences all pads." : tip;
+      } catch { info.textContent = "Audio unavailable."; }
+    };
     clear.onclick = () => {
       slot.token++;
       slot.saved = null;
@@ -195,7 +238,7 @@ function installSampler(getAudio) {
     }
   });
   return {
-    active:bank.active, stopAll:bank.stopAll,
+    active:bank.active, stopAll:bank.stopAll, stopFor:bank.stopFor, refresh,
     async assign(i,item) {
       if (!await load(i,item)) return false;
       save(i);

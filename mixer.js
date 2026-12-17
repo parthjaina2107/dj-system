@@ -210,6 +210,7 @@
       this.ui.loop.addEventListener("click", () => this.toggleLoop());
       this.ui.sync.addEventListener("click", () => this.syncTo(decks[0]));
       this.ui.beat.addEventListener("click", () => {
+        sampler.stopFor(this);
         this.pads.exit();
         this.cue = this.positionAt(audio?.context.currentTime);
         this.hasCue = true;
@@ -219,6 +220,7 @@
         status.textContent = `Deck ${letter} cue and first beat set to ${formatTime(this.cue)}.`;
       });
       this.ui.bpm.addEventListener("change", () => {
+        sampler.stopFor(this);
         this.pads.exit();
         const value = this.ui.bpm.valueAsNumber;
         this.manualBpm = Number.isFinite(value) ? clamp(value, 40, 300) : null;
@@ -684,6 +686,7 @@
         for (const node of sources) node.disconnect();
         envelope.disconnect();
         if (this.voice !== voice) return;
+        sampler.stopFor(this);
         this.position = voice.phrases ? this.positionAt(stopTime) : endPosition;
         this.voice = null;
         this.renderPosition();
@@ -721,6 +724,7 @@
     }
 
     releaseVoice(when) {
+      sampler.stopFor(this);
       const voices = this.voice.segments || [this.voice];
       this.voice = null;
       for (const { source, sources = [source], envelope, start } of voices) {
@@ -780,6 +784,7 @@
         this.startedAt = Math.max(this.startedAt, now);
         for (const node of this.voice.sources) node.playbackRate.setValueAtTime(rate, now);
       }
+      if (this.voice && this.rate!==rate) sampler.stopFor(this);
       this.rate = rate;
       const percentage = (rate - 1) * 100;
       const display = `${percentage > 0.05 ? "+" : ""}${percentage.toFixed(1)}%`;
@@ -1138,6 +1143,7 @@
   }
 
   function renderFrame(timestamp) {
+    sampler.refresh();
     if (autoSet) {
       if (autoSet.performance) assistant.tick(autoSet, audio.context.currentTime);
       const active = autoSet.filter(item => item.deck.audible).map(item => item.deck.letter).join(" + ");
@@ -1827,7 +1833,7 @@
     } catch (err) { finishSet(false); throw err; }
   }
 
-  const sampler = installSampler(getAudio);
+  const sampler = installSampler(getAudio,decks);
   if (window.musicSources?.takes) installTakes(decks, getAudio, sampler, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));
   installRecorder(getAudio, status);
   installSets(decks, picker, () => Boolean(startingSet || autoSet || stemJob || decks.some(d => d.loading)));

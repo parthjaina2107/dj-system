@@ -382,6 +382,12 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 
 #sampler { margin:8px 0; padding:9px; border-radius:12px; background:#17113752; }
 #sampler summary { cursor:pointer; font-size:14px; font-weight:600; }
+.sample-sync { display:grid; gap:5px; margin-top:10px; }
+#sampler .sample-sync label { justify-content:space-between; }
+.sample-sync select { width:60%; min-width:0; font:inherit; padding:5px; background:#ffffff15; color:white; border:1px solid #ffffff33; border-radius:8px; }
+.sample-sync option { background:#292249; }
+#sample-tempo { color:#9af9e4; font-size:12px; font-variant-numeric:tabular-nums; }
+#sample-pads button[data-queued=true]:first-child { background:#ffcf85; color:#302041; }
 #sample-pads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:10px 0; }
 #sample-pads > div { display:flex; border:1px solid #ada7ff66; border-radius:10px; overflow:hidden; background:linear-gradient(135deg,#6852ae,#344b99); }
 #sample-pads button { font-size:12px; padding:5px; min-width:0; min-height:48px; background:transparent; border:none; border-radius:0; }

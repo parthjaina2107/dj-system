@@ -53,6 +53,6 @@ app.whenReady().then(async()=>{
       }
     }
   })()`);
-  console.log("Four stereo pads, smooth retrigger and master stop passed at 44.1/48 kHz");
+  console.log("Eight-hit timing, queued cancellation, four stereo pads, smooth retrigger and master stop passed at 44.1/48 kHz");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});

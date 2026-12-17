@@ -135,8 +135,17 @@ async function exercise(seconds) {
     if (pad.disabled || !pad.title.includes("Soundcheck")) throw Error("Sampler assignment");
     $("#play-mix").click();
     await until(()=>decks.every(d=>d.dataset.playing==="true"));
+    const bpm = decks[1].querySelector("[data-part=bpm]");
+    bpm.value = "120";
+    bpm.dispatchEvent(new Event("change"));
+    $("#sample-clock").value = "B";
+    $("#sample-grid").value = "beat";
+    $("#sample-hits").value = "4";
+    await until(()=>$("#sample-tempo").textContent.includes("Deck B"));
     pad.click();
     await until(()=>pad.dataset.live==="true");
+    if (pad.dataset.clock!=="B") throw Error("Wrong sampler clock");
+    await until(()=>pad.textContent.includes("2/4"));
     if (!decks.every(d=>d.dataset.playing==="true")) throw Error("Sampler interrupted decks");
     $("#play-mix").click();
     await until(()=>pad.dataset.live==="false" && decks.every(d=>d.dataset.playing!=="true"));

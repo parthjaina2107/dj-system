@@ -72,6 +72,18 @@
       <button id="library-spotify" class="library-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h9M3 16h6M18 7v10M23 15l-5 5-5-5"/></svg>Import Spotify playlist</button>
       <details id="sampler">
         <summary>Sampler</summary>
+        <div class="sample-sync">
+          <label>Launch<select id="sample-grid">
+            <option value="now">Instant</option><option value="beat">Next beat</option><option value="bar">Next bar</option>
+          </select></label>
+          <label>Pattern<select id="sample-hits">
+            <option value="1">One shot</option><option value="4">4 per bar</option><option value="8">8 per bar</option>
+          </select></label>
+          <label>Clock<select id="sample-clock">
+            <option value="">Auto</option><option value="A">Deck A</option><option value="B">Deck B</option><option value="C">Deck C</option>
+          </select></label>
+          <output id="sample-tempo">Free play</output>
+        </div>
         <div id="sample-pads"></div>
         <label>Level <input id="sample-level" type="range" min="0" max="100" value="50"></label>
         <button id="sample-stop">Stop samples</button>

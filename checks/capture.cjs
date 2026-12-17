@@ -169,6 +169,39 @@ app.whenReady().then(async () => {
     await wait(()=>!$("takes").open);
     if(!$("sampler").open || !document.querySelector("#sample-pads").textContent.includes("Night / Drop"))
       throw Error("Assign failed");
+    const pad = $("sample-pads").children[2].firstElementChild;
+    const change = (el,value)=>{el.value=value;el.dispatchEvent(new Event("change"));};
+    change($("sample-grid"),"bar");
+    change($("sample-hits"),"8");
+    pad.click();
+    await wait(()=>$("sample-info").textContent.includes("BPM"));
+    if(pad.dataset.queued==="true" || pad.dataset.live==="true") throw Error("Started without clock");
+    const decks = [...document.querySelectorAll(".deck")];
+    decks.forEach((deck,i)=>{
+      change(deck.querySelector("[data-part=bpm]"),String(110+10*i));
+      deck.querySelector("[data-part=loop]").click();
+    });
+    $("play-mix").click();
+    await wait(()=>decks.every(d=>d.dataset.playing==="true"));
+    for (const letter of ["A","B","C"]) {
+      change($("sample-clock"),letter);
+      await wait(()=>$("sample-tempo").textContent.includes("Deck "+letter));
+      pad.click();
+      await wait(()=>pad.dataset.queued==="true");
+      if (pad.dataset.clock!==letter) throw Error("Wrong clock");
+      pad.click();
+      if (pad.dataset.queued==="true" || pad.dataset.live==="true") throw Error("Cancel queued pad");
+    }
+    change($("sample-grid"),"beat");
+    pad.click();
+    await wait(()=>pad.dataset.live==="true");
+    const seen = new Set();
+    try { await wait(()=>{ seen.add(pad.textContent); return pad.textContent.includes("2/8"); }); }
+    catch { throw Error("Roll states "+[...seen]+" "+$("sample-tempo").textContent+" "+decks[2].dataset.playing); }
+    decks[2].querySelector("[data-part=play]").click();
+    await wait(()=>pad.dataset.live==="false");
+    if(decks[0].dataset.playing!=="true" || decks[1].dataset.playing!=="true") throw Error("Other decks stopped");
+    for(const deck of decks.slice(0,2)) deck.querySelector("[data-part=play]").click();
   })()`,true);
   // A fresh page has no injected oscillator or decks. Only the sampler can reach the WAV.
   await win.loadFile(path.resolve("index.html"));
@@ -224,6 +257,6 @@ app.whenReady().then(async () => {
   const mp3 = await exportMp3(file);
   assert.ok((await fs.stat(mp3)).size>10000);
   await fs.rm(dir,{recursive:true});
-  console.log("Waveform trim, zoom, previews, deck loads, 24-bit capture, bit-exact FLAC and MP3 passed");
+  console.log("Three sampler clocks, roll, cancel, waveform trim, zoom, previews, deck loads, 24-bit capture, bit-exact FLAC and MP3 passed");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});
