@@ -489,6 +489,7 @@
     }
 
     load(track) {
+      monitor.stop(this);
       if (stemJob?.deck === this) stemJob.controller.abort();
       startingSet?.abort();
       if (autoSet) finishSet(false);
@@ -606,6 +607,7 @@
     }
 
     startVoice(when, position, endPosition = this.duration, phrase = null, stopTime = null) {
+      monitor.stop(this);
       const context = audio.context;
       const source = context.createBufferSource();
       const manual = !phrase && !autoSet;
@@ -893,6 +895,7 @@
   }
 
   const decks = [new Deck("A", 90), new Deck("B", 82), new Deck("C", 65)];
+  const monitor = installMonitor(decks, () => audio?.context.currentTime ?? 0);
   refreshCache();
   const picker = createMusicPicker(decks);
   const library = createLibrary(decks, picker);
@@ -1146,6 +1149,7 @@
   }
 
   function updateMixButton() {
+    monitor.render();
     for (const deck of decks) deck.renderStems();
     const playing = allLoadedDecksPlaying();
     const live = decks.some(deck => deck.voice);
@@ -1177,6 +1181,7 @@
   }
 
   function lockMixControls(locked) {
+    if (locked) monitor.stop();
     if (locked) for (const deck of decks) {
       deck.pads.exit();
       deck.effects.reset();

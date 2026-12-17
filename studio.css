@@ -421,3 +421,15 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 .live-panel button:is([data-set=true],[aria-pressed=true]) { background:var(--accent); color:#211b3f; font-weight:650; }
 .live-panel [data-part=roll] { touch-action:none; user-select:none; }
 .live-panel small { font-size:11px; color:#e5e5ff; line-height:1.5; }
+
+.monitor { width:100%; font-size:12px; padding:5px; margin-bottom:6px; }
+.monitor[aria-pressed=true] { background:var(--accent); color:#15122c; }
+#gear-panel { width:min(510px,92vw); max-height:84vh; border:1px solid #ffffff55; background:linear-gradient(145deg,#393568,#14132f); color:white; border-radius:22px; padding:22px; }
+#gear-panel header,.gear-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#gear-panel :is(button,select) { font-size:13px; color:white; border-radius:10px; padding:8px 12px; white-space:nowrap; background:#ffffff18; }
+#gear-panel button:hover { background:#ffffff30; }
+#gear-panel option { background:#242140; }
+#gear-panel :is(input,select) { min-width:0; flex:1; }
+#gear-panel h3 { margin:18px 0 8px; }
+#gear-panel p,.gear-row { font-size:13px; line-height:1.5; margin:10px 0; }
+#gear-panel small { font-size:12px; color:#b4ffe9; }
