@@ -47,7 +47,7 @@ function installSets(decks, picker, busy) {
     const frames = track.analysis?.frames;
     return { title, subtitle, credits, url, ref, bpm:deck.bpm, key:deck.musicalKey,
       energy:frames?.length ? frames.reduce((sum,f) => sum + f.level, 0) / frames.length : null,
-      position:deck.ui.seek.valueAsNumber, cue:deck.cue, hasCue:deck.hasCue, loop:deck.loop,
+      hotCues:track.hotCues, position:deck.ui.seek.valueAsNumber, cue:deck.cue, hasCue:deck.hasCue, loop:deck.loop,
       controls:settings.map(key => deck.ui[key].value) };
   }
   async function load(deck, item, file) {
@@ -62,6 +62,11 @@ function installSets(decks, picker, busy) {
     deck.cue = Math.min(deck.duration, item.cue);
     deck.hasCue = item.hasCue;
     deck.loop = item.loop;
+    deck.track.hotCues = Array.from({length:4}, (_,i) => {
+      const cue = item.hotCues?.[i];
+      return Number.isFinite(cue) && cue >= 0 && cue < deck.duration ? cue : null;
+    });
+    deck.pads.display();
     settings.forEach((key,i) => change(deck.ui[key], item.controls[i]));
     deck.seek(item.position);
     deck.renderTransport();

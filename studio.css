@@ -406,3 +406,16 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #drop-command { width:148px; }
 #plan-clock { min-width:140px; }
 @media(max-width:910px) { .take-tools button { padding-inline:5px; } }
+
+.live-panel summary span { float:right; font-size:11px; color:#bcfff2; }
+.live-panel fieldset { min-width:0; border:0; padding:5px 0; margin:0; display:grid; gap:8px; }
+.pad-label { display:flex; align-items:center; justify-content:space-between; font-size:12px; }
+.pad-label input { vertical-align:middle; accent-color:var(--accent); }
+.cue-bank,.beat-bank { display:grid; gap:4px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.beat-bank { grid-template-columns:1.3fr 1fr 1fr; }
+.live-panel :is(button,select) { min-width:0; min-height:33px; padding:3px; font-size:12px; border-radius:8px; font-variant-numeric:tabular-nums; }
+.live-panel select { background:#29254d; color:white; border:1px solid #ffffff50; }
+.cue-bank button { font-size:clamp(10px,1.1vw,13px); }
+.live-panel button:is([data-set=true],[aria-pressed=true]) { background:var(--accent); color:#211b3f; font-weight:650; }
+.live-panel [data-part=roll] { touch-action:none; user-select:none; }
+.live-panel small { font-size:11px; color:#e5e5ff; line-height:1.5; }

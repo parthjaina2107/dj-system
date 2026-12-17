@@ -18,6 +18,7 @@
   <script defer src="stem-cache.js"></script>
   <script defer src="performance.js"></script>
   <script defer src="assistant.js"></script>
+  <script defer src="pads.js"></script>
   <script defer src="mixer.js"></script>
 </head>
 <body>
@@ -312,6 +313,24 @@
         <span class="slider-label">Level <span data-part="levelValue" aria-hidden="true"></span></span>
         <input data-part="level" type="range" min="0" max="100">
       </label>
+      <details class="adjustments live-panel" data-part="livePanel">
+        <summary>Performance pads <span data-part="padBadge">Live</span></summary>
+        <fieldset data-part="liveControls" disabled>
+          <div class="pad-label">Hot cues <label><input type="checkbox" data-part="clearPad"> Clear next</label></div>
+          <div class="cue-bank" data-part="hotCues">
+            <button></button><button></button><button></button><button></button>
+          </div>
+          <div class="beat-bank">
+            <select aria-label="Loop length in beats" data-part="beatSize">
+              <option value="0.25">¼ beat</option><option value="0.5">½ beat</option>
+              <option value="1">1 beat</option><option value="2">2 beats</option>
+              <option value="4" selected>4 beats</option><option value="8">8 beats</option><option value="16">16 beats</option>
+            </select>
+            <button data-part="beatLoop">Repeat</button><button data-part="roll">Roll</button>
+          </div>
+          <small data-part="padStatus" role="status"></small>
+        </fieldset>
+      </details>
       <details class="adjustments stem-panel" data-part="stemPanel">
         <summary>Stems <span data-part="stemBadge">AI</span></summary>
         <div class="stem-body">

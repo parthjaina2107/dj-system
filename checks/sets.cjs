@@ -30,9 +30,11 @@ async function exercise() {
   dataTransfer.items.add(new File(["x"],"a.wav",{type:"audio/wav"}));
   a.dispatchEvent(new DragEvent("drop",{dataTransfer}));
   await wait(()=>a.dataset.loaded==="true");
+  part("hotCues").children[0].click();
   part("seek").value = 3;
   part("seek").dispatchEvent(new Event("change"));
   part("beat").click();
+  part("hotCues").children[1].click();
   part("bpm").value = "127";
   part("bpm").dispatchEvent(new Event("change"));
   part("loop").click();
@@ -45,6 +47,14 @@ async function exercise() {
   $("#sets-open").click();
   await wait(()=>$("#sets-note").textContent.includes("Opened paused"));
   if (part("bpm").value!=="127" || part("seek").valueAsNumber!==3 || part("loop").getAttribute("aria-pressed")!=="true" || part("playLabel").textContent!=="Play") throw Error("paused restore");
+  const pads = part("hotCues").children;
+  pads[0].click();
+  if (part("seek").valueAsNumber!==0) throw Error("Lost hot cue at zero");
+  pads[1].click();
+  if (part("seek").valueAsNumber!==3) throw Error("Lost second hot cue");
+  part("clearPad").click();
+  pads[1].click();
+  if (pads[1].dataset.set!=="false") throw Error("Hot cue clear failed");
   absent = true;
   $("#sets-open").click();
   await wait(()=>$("#sets-note").textContent.includes("unavailable"));

@@ -113,6 +113,7 @@
       this.ui.sync.hidden = letter === "A";
       deckRack.append(this.root);
       this.disc = createTurntable(this);
+      this.pads = createPads(this, () => audio?.context.currentTime ?? 0, formatTime);
       this.stemControls = createStemControls(this, () => this.updateStems());
       this.ui.separate.addEventListener("click", () => this.prepareStems());
       this.ui.resetStems.addEventListener("click", () => this.resetStems());
@@ -181,6 +182,7 @@
       this.ui.loop.addEventListener("click", () => this.toggleLoop());
       this.ui.sync.addEventListener("click", () => this.syncTo(decks[0]));
       this.ui.beat.addEventListener("click", () => {
+        this.pads.exit();
         this.cue = this.positionAt(audio?.context.currentTime);
         this.hasCue = true;
         refreshPhrases();
@@ -189,6 +191,7 @@
         status.textContent = `Deck ${letter} cue and first beat set to ${formatTime(this.cue)}.`;
       });
       this.ui.bpm.addEventListener("change", () => {
+        this.pads.exit();
         const value = this.ui.bpm.valueAsNumber;
         this.manualBpm = Number.isFinite(value) ? clamp(value, 40, 300) : null;
         this.ui.bpm.value = this.manualBpm ?? "";
@@ -265,7 +268,7 @@
       for (const [key, buffer] of Object.entries(this.track.stems)) {
         const node = audio.context.createBufferSource();
         node.buffer = buffer;
-        node.loop = this.loop;
+        this.pads.configure(node);
         node.playbackRate.value = this.rate;
         const gain = voice.stemGains[key] = audio.context.createGain();
         gain.gain.value = 0;
@@ -496,6 +499,7 @@
       if (this.track?.art) URL.revokeObjectURL(this.track.art);
       setCover(this.ui.vinyl.firstElementChild, track);
       this.track = track;
+      this.pads.reset();
       this.resetStems();
       this.ui.stemStatus.textContent = track ? "Process the full track locally for manual mixing." : "Load a track to isolate its parts.";
       this.disc.reset();
@@ -574,7 +578,7 @@
 
     positionAt(when = 0) {
       if (!this.voice) return this.position;
-      const position = this.position + Math.max(0, when - this.startedAt) * this.rate;
+      const position = this.pads.position(this.position + Math.max(0, when - this.startedAt) * this.rate);
       if (this.voice.phrases) {
         return phrasePosition(this.voice.phrases, when - this.voice.origin, this.rate);
       }
@@ -687,6 +691,7 @@
     }
 
     pause(when) {
+      this.pads.exit();
       if (!this.voice) return;
       this.position = this.positionAt(when);
       this.releaseVoice(when);
@@ -695,6 +700,7 @@
     }
 
     seek(position) {
+      this.pads.exit();
       this.previewPosition = null;
       this.alignOnPlay = false;
       if (this.voice) {
@@ -708,6 +714,7 @@
     }
 
     toggleLoop() {
+      this.pads.exit();
       if (this.voice) {
         const now = audio.context.currentTime;
         this.position = this.positionAt(now);
@@ -719,6 +726,7 @@
     }
 
     setRate(rate) {
+      this.pads.rebase(audio?.context.currentTime ?? 0);
       if (this.voice) {
         const now = audio.context.currentTime;
         this.position = this.positionAt(now);
@@ -747,6 +755,7 @@
     }
 
     syncTo(reference) {
+      this.pads.exit();
       if (!reference.track) {
         status.textContent = "Load a track on Deck A to use it as the sync reference.";
         return;
@@ -1162,6 +1171,7 @@
   }
 
   function lockMixControls(locked) {
+    if (locked) decks.forEach(deck => deck.pads.exit());
     crossfade.disabled = locked;
     setLength.disabled = locked;
     energy.disabled = locked;

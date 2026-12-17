@@ -17,7 +17,8 @@
     "test:capture": "electron checks/capture.cjs",
     "test:long": "node checks/long-take.cjs",
     "test:sets": "electron checks/sets.cjs && electron checks/reopen.cjs",
-    "test:performance": "electron checks/performance.cjs"
+    "test:performance": "electron checks/performance.cjs",
+    "test:pads": "electron checks/pads.cjs"
   },
   "dependencies": {
     "@audio/neural-runtime": "0.2.1",
@@ -73,6 +74,7 @@
       "performance.js",
       "assistant.js",
       "rehearsal.cjs",
+      "pads.js",
       "stage.js",
       "assets/icon.ico",
       "THIRD-PARTY-NOTICES.md"
