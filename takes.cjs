@@ -4,6 +4,7 @@ const path = require("node:path");
 const {randomUUID} = require("node:crypto");
 
 const pattern = /^Mix \d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.wav$/;
+const clipPattern = /^Clip [a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.wav$/i;
 const deckLimit = 128 * 1024 * 1024;
 
 async function inspect(file) {
@@ -37,7 +38,33 @@ async function labels(filename, rate, frames) {
   } catch { return []; }
 }
 
-async function clip(file, folder, info, start, end) {
+const sidecar = filename => filename.slice(0,-4)+".djclip.json";
+function cleanTitle(value) {
+  if (typeof value!=="string" || value.length>80 || /[\x00-\x1f]/.test(value)) return "";
+  return value.trim();
+}
+
+async function metadata(filename,frames) {
+  const name = sidecar(filename);
+  try {
+    const stat = await fs.lstat(name);
+    if (!stat.isFile() || stat.size>1024*1024) return null;
+    const data = JSON.parse(await fs.readFile(name,"utf8"));
+    if (data.version!==1 || !Array.isArray(data.marks)) return null;
+    const marks = data.marks.filter(m=>Number.isSafeInteger(m) && m>=0 && m<frames);
+    return {title:cleanTitle(data.title),starred:data.starred===true,marks:[...new Set(marks)].sort((a,b)=>a-b)};
+  } catch(e) { return e.code==="ENOENT" ? {title:"",starred:false,marks:[]} : null; }
+}
+
+async function writeMetadata(filename,data) {
+  const target = sidecar(filename);
+  const temp = target+"."+randomUUID()+".tmp";
+  await fs.writeFile(temp,JSON.stringify({...data,version:1}),{flag:"wx",flush:true});
+  try { await fs.rename(temp,target); }
+  catch(error) { await fs.unlink(temp).catch(()=>{}); throw error; }
+}
+
+async function clip(file, folder, info, start, end, marks) {
   const size = (end-start)*info.stride;
   const h = info.header;
   h.writeUInt32LE(size+36,4);
@@ -58,6 +85,7 @@ async function clip(file, folder, info, start, end) {
       }
       await out.sync();
     } finally { await out.close(); }
+    await writeMetadata(name,{title:"",starred:false,marks:marks.filter(m=>m>=start && m<end).map(m=>m-start)});
     return name;
   } catch (error) {
     await fs.unlink(name).catch(()=>{});
@@ -105,15 +133,29 @@ async function preview(file, info, start, end) {
 }
 
 function takeLibrary(folder, active, sets, reveal) {
+  const clips = path.join(folder,"Clips");
   async function open(name, fn) {
-    if (typeof name!=="string" || !pattern.test(name)) throw Error("Invalid name");
-    const filename = path.join(folder,name);
+    if (typeof name!=="string" || !(pattern.test(name) || clipPattern.test(name))) throw Error("Invalid name");
+    const filename = path.join(clipPattern.test(name) ? clips : folder,name);
     if (active()===filename || !(await fs.lstat(filename)).isFile()) throw Error("Unavailable");
     const file = await fs.open(filename,"r");
     try { return await fn(file,filename,await inspect(file)); }
     finally { await file.close(); }
   }
   return async (action, arg) => {
+    if (action==="clips") {
+      const names = await fs.readdir(clips).catch(e=>{if (e.code==="ENOENT") return []; throw e;});
+      const result = [];
+      for (const name of names.filter(n=>clipPattern.test(n))) {
+        const item = await open(name,async (file,filename,{rate,bits,frames})=>{
+          const meta = await metadata(filename,frames);
+          return {name,rate,bits,frames,deckLimit,created:(await file.stat()).mtimeMs,
+            marks:[],editable:!!meta,...meta};
+        }).catch(()=>null);
+        if (item) result.push(item);
+      }
+      return result.sort((a,b)=>b.created-a.created);
+    }
     if (action==="list") {
       const names = await fs.readdir(folder).catch(e=>{if (e.code==="ENOENT") return []; throw e;});
       const result = [];
@@ -127,6 +169,14 @@ function takeLibrary(folder, active, sets, reveal) {
     }
     return open(arg.name,async (file,filename,info)=>{
       if (action==="reveal") { reveal(filename); return true; }
+      if (action==="edit") {
+        if (!clipPattern.test(arg.name) || typeof arg.starred!=="boolean" ||
+            typeof arg.title!=="string" || arg.title.trim()!==cleanTitle(arg.title)) throw Error("Invalid clip details");
+        const meta = await metadata(filename,info.frames);
+        if (!meta) throw Error("Unreadable clip details");
+        await writeMetadata(filename,{...meta,title:cleanTitle(arg.title),starred:arg.starred});
+        return true;
+      }
       const {start,end} = arg;
       if (![start,end].every(Number.isSafeInteger) || start<0 || start>=end || end>info.frames)
         throw Error("Invalid range");
@@ -135,7 +185,8 @@ function takeLibrary(folder, active, sets, reveal) {
       if (action!=="clip" && action!=="load") throw Error("Invalid action");
       if (action==="load" && (end-start)*info.stride>deckLimit) throw Error("Choose a shorter clip");
       const output = action==="load" && start===0 && end===info.frames ? filename :
-        await clip(file,folder,info,start,end);
+        await clip(file,folder,info,start,end,clipPattern.test(arg.name) ?
+          (await metadata(filename,info.frames))?.marks || [] : await labels(filename,info.rate,info.frames));
       if (action==="clip") { reveal(output); return true; }
       return sets.register({kind:"file",filename:output});
     });

@@ -133,7 +133,7 @@ app.whenReady().then(async () => {
   assert.equal(wav.readUInt32LE(40),wav.length-44);
   assert.ok(wav.subarray(44).some(x=>x));
   const clips = path.join(path.dirname(file),"Clips");
-  const [clip] = await fs.readdir(clips);
+  const [clip] = (await fs.readdir(clips)).filter(n=>n.endsWith(".wav"));
   const rate = wav.readUInt32LE(24);
   const [a,b] = times.map(s=>44+Math.round(s*rate)*6);
   assert.ok((await fs.readFile(path.join(clips,clip))).subarray(44).equals(wav.subarray(a,b)));
