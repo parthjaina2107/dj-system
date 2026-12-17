@@ -1,4 +1,4 @@
-# DJ System 1.7.0
+# DJ System 1.8.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -72,6 +72,14 @@ Open **My library → Recordings** to browse completed DJ System WAVs in **Music
 - **Load paused** replaces the selected paused deck. Stop Auto DJ and wait for stem processing or other imports to finish. Loading a whole take uses the original file. Loading part of it saves a separate clip so saved sets can reopen it later. Keep that file in place.
 - The first four markers within the selection become hot cues relative to the start. The end marker is excluded. Keep the original .txt label file beside the WAV for marker selection.
 - Deck imports are limited to 128 MiB of PCM per selection to manage decoding memory. For longer recordings select a smaller section or use **Save clip**, which copies blocks directly to disk.
+
+### Find and reuse clips
+
+Open **My library → Recordings → Clips** to browse saved WAV selections, including those created when loading part of a mix. Search by title, filename or local date. Use **☆** to star clips and **★ Only** to filter them. Enter a title and press **Save name** or Enter. The display name changes without moving the WAV, so existing set references keep working.
+
+Preview, zoom, trim and load clips with the same controls as mixes. Loading a whole clip reuses its file. Trimming a new clip carries over markers within the selection, including a marker exactly at its start. The first four become hot cues on the deck.
+
+Keep each WAV and its matching **.djclip.json** file together in **Music / DJ System / Clips** with their original filenames. The JSON stores the title, star and marker positions. Earlier clips can be named and starred, but markers that were never saved cannot be recovered. If a details file is unreadable, the WAV remains available and editing its details is disabled.
 
 ## Save and reopen a set
 
