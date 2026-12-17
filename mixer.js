@@ -113,6 +113,7 @@
       this.ui.sync.hidden = letter === "A";
       deckRack.append(this.root);
       this.disc = createTurntable(this);
+      this.effects = createEffects(this);
       this.pads = createPads(this, () => audio?.context.currentTime ?? 0, formatTime);
       this.stemControls = createStemControls(this, () => this.updateStems());
       this.ui.separate.addEventListener("click", () => this.prepareStems());
@@ -552,7 +553,9 @@
       high.frequency.value = 3800;
       const level = context.createGain();
       const fader = context.createGain();
-      low.connect(mid).connect(high).connect(level).connect(fader).connect(mixBus);
+      low.connect(mid).connect(high);
+      this.effects.connect(context, high, level);
+      level.connect(fader).connect(mixBus);
       this.channel = { low, mid, high, level, fader };
       this.updateChannel();
     }
@@ -785,6 +788,8 @@
     }
 
     renderTransport() {
+      if (!this.voice) this.effects.reset();
+      else this.effects.render();
       const playing = this.audible;
       this.root.dataset.playing = playing;
       this.ui.play.setAttribute("aria-label", `${playing ? "Pause" : "Play"} Deck ${this.letter}`);
@@ -793,6 +798,7 @@
     }
 
     renderPosition() {
+      this.effects.tick();
       const position = this.previewPosition ?? this.positionAt(audio?.context.currentTime);
       this.disc.render(position);
       if (!document.fullscreenElement) this.drawDetail(position);
@@ -1171,7 +1177,10 @@
   }
 
   function lockMixControls(locked) {
-    if (locked) decks.forEach(deck => deck.pads.exit());
+    if (locked) for (const deck of decks) {
+      deck.pads.exit();
+      deck.effects.reset();
+    }
     crossfade.disabled = locked;
     setLength.disabled = locked;
     energy.disabled = locked;

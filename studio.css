@@ -409,6 +409,8 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 
 .live-panel summary span { float:right; font-size:11px; color:#bcfff2; }
 .live-panel fieldset { min-width:0; border:0; padding:5px 0; margin:0; display:grid; gap:8px; }
+.effect-bank { display:grid; gap:4px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.live-panel [data-part=fxAmount] { width:100%; }
 .pad-label { display:flex; align-items:center; justify-content:space-between; font-size:12px; }
 .pad-label input { vertical-align:middle; accent-color:var(--accent); }
 .cue-bank,.beat-bank { display:grid; gap:4px; grid-template-columns:repeat(4,minmax(0,1fr)); }

@@ -18,6 +18,7 @@
   <script defer src="stem-cache.js"></script>
   <script defer src="performance.js"></script>
   <script defer src="assistant.js"></script>
+  <script defer src="effects.js"></script>
   <script defer src="pads.js"></script>
   <script defer src="mixer.js"></script>
 </head>
@@ -330,6 +331,23 @@
           </div>
           <small data-part="padStatus" role="status"></small>
         </fieldset>
+      </details>
+      <details class="adjustments live-panel" data-part="fxPanel">
+        <summary>Deck FX <span data-part="fxBadge">Off</span></summary>
+        <fieldset data-part="fxControls" disabled>
+          <div class="effect-bank">
+            <button data-effect="Echo">Echo</button><button data-effect="Delay">Delay</button>
+            <button data-effect="Reverb">Reverb</button><button data-effect="Flanger">Flanger</button>
+          </div>
+          <label><span class="pad-label">Amount <span data-part="fxReadout">45%</span></span>
+            <input data-part="fxAmount" type="range" min="0" max="100" value="45">
+          </label>
+          <div class="effect-bank">
+            <button data-part="bassCut">Bass cut · 4 beats</button>
+            <button data-part="fxReset">Reset FX</button>
+          </div>
+        </fieldset>
+        <small>Play to enable. Timing uses BPM at activation or 120 BPM if unknown.</small>
       </details>
       <details class="adjustments stem-panel" data-part="stemPanel">
         <summary>Stems <span data-part="stemBadge">AI</span></summary>
