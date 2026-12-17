@@ -1,4 +1,4 @@
-# DJ System 1.9.0
+# DJ System 2.0.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -84,8 +84,14 @@ Keep each WAV and its matching **.djclip.json** file together in **Music / DJ Sy
 ## Live sampler
 
 1. In **My library → Recordings**, choose a mix or clip. Select up to 10 seconds, choose **Pad 1–4** and click **Assign pad**. This replaces that pad and opens **Sampler** without starting playback.
-2. Click a pad or press **Shift + 1–4** on the number row while Sampler is open. Shortcuts are disabled in dialogs and input fields. Each sample plays once immediately. Tap again to restart it. All four can play together alongside the decks.
+2. Click a pad or press **Shift + 1–4** on the number row while Sampler is open. Shortcuts are disabled in dialogs and input fields. The default **Instant** and **One shot** settings play a sample once immediately. Tap again to restart it. All four can play together alongside the decks.
 3. **Level** controls all samples, starting at 50%. The samples go through the master and into master recordings. **Stop samples** leaves the decks playing. Pausing the whole mix or ending Auto DJ also stops samples. **×** clears a pad without deleting its source.
+
+### Beat-synced sampler
+
+- Start a deck with a known BPM. Choose **Next beat** or **Next bar** under Launch. **Clock** follows the first playing deck with a tempo in A–B–C order, or you can select a specific deck. Check the displayed BPM, including its tempo adjustment. Use **Set beat** on the downbeat to correct the grid. A bar is four beats from the grid origin.
+- Choose **4 per bar** for quarter notes or **8 per bar** for eighth notes. Tap a pad once to play one bar. Each hit restarts the sample at its original pitch and cuts it to fit the interval with a short fade. Shorter samples leave space between hits. The sampler syncs the triggers and does not time-stretch the recording.
+- Queued pads turn amber. Tap again to cancel a queued hit or stop a roll. **Stop samples** cancels every pad. If the clock deck stops, seeks or changes tempo, its synced pads stop too. A clock is required for rolls, even with Instant launch. The launch controls apply to the next trigger and reset when the app restarts.
 
 Opening Sampler restores the four assignments on this PC. They refer to the original WAV and selected time range, independently of saved sets. Keep the WAV in place. If it moves, restore it or reassign the pad. Assignments retain the title shown when assigned. No audio is copied into settings.
 
