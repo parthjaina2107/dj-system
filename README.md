@@ -1,4 +1,4 @@
-# DJ System 1.3.0
+# DJ System 1.4.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -110,15 +110,17 @@ The mixer estimates each part’s strength over the selected loop. It can keep a
 
 ## Manual stems
 
-1. Load a mono or stereo recording on any deck. Expand **Stems** below the channel level and choose **Fast** (default) or **High detail** (slower, larger model with more overlap). Click **Separate track**. Preparation does not start playback. You can continue manual mixing or cancel while it runs.
+1. Load a mono or stereo recording on any deck. Expand **Stems** below the channel level and choose **Fast** (default), **High detail** (larger model with more overlap), or **Studio** (two passes with vocal cleanup). Click **Separate track**. Preparation does not start playback. You can continue manual mixing or cancel while it runs.
 2. When the badge reads **Ready**, play the deck and adjust **Vocals**, **Drums**, **Bass** and **Other** independently. **Other** includes the remaining instruments and separation residual. Use **M** to mute or **S** to solo. You can solo several parts together. Mute takes priority.
 3. **Reset** restores all four levels to 100% and clears mute and solo. **Remove stems** returns the deck to the original recording and frees the prepared parts. Replacing the recording also clears them.
 
 On a playing deck the original audio keeps running when separation finishes. Faders, mute, solo and reset use synchronized 32 ms fades. Returning all four parts to full level brings back the original signal without restarting the transport.
 
+Run `npm run test:studio` with the models installed to check cancellation, progress and cache reuse while three decks play generated audio. The optional `npm run test:quality` benchmark also needs FFmpeg on PATH and the local demo `dist/DJ System - Four stems.mp3` (excluded from Git). It remixes six seconds of previously separated parts. On the development PC, Studio took 61 seconds versus 26 for High detail. Vocal reconstruction SNR rose from 20.19 to 20.47 dB. This single comparison uses estimated parts and cannot predict results on other tracks.
+
 To check switching after a code change, run `npm run test:stems`. This offline Electron test uses a steady level and a 1 kHz tone to detect level jumps and timing shifts during rapid edits. It does not require downloaded weights or an audio device.
 
-The app processes one deck at a time in overlapping 11-second windows with cosine fades. High detail uses at least three seconds of overlap. To change quality, remove the prepared stems and separate again. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). By default prepared stems last for the current session. Enable **Remember stems on this PC** before separation to reuse completed windows after cancellation or restart. Load the same audio and separate again at the same quality and sample rate. The cache keeps up to 1 GiB of audio and evicts the oldest windows first. Turning the option off leaves stored data intact. Use **Clear cache** to remove it. Disk errors fall back to memory. The original files stay untouched. Some sounds may bleed into adjacent parts.
+The app processes one deck at a time in overlapping 11-second windows with cosine fades. High detail and Studio use at least three seconds of overlap. Studio runs a second pass with shifted audio and swapped stereo channels. It combines both vocal and bass estimates, keeps the first drum estimate and applies gentle vocal cleanup. The remaining audio goes to Other. Watch the pass indicator or cancel if you need the CPU for a live set. To change quality, remove the prepared stems and separate again. A song can take several minutes. Preparation uses local memory and allows up to 512 MiB of output per deck (about 5 minutes 49 seconds of stereo at 48 kHz). By default prepared stems last for the current session. Enable **Remember stems on this PC** before separation to reuse completed windows after cancellation or restart. Load the same audio and separate again at the same quality and sample rate. The cache keeps up to 1 GiB of audio and evicts the oldest windows first. Turning the option off leaves stored data intact. Use **Clear cache** to remove it. Disk errors fall back to memory. The original files stay untouched. Some sounds may bleed into adjacent parts.
 
 Manual stem settings are independent of Auto DJ. Wait for separation to finish or cancel it before starting a set. **AI vocal mix** can reuse a prepared vocal stem even when its manual fader is muted. Ending the set restores manual control.
 
