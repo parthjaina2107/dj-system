@@ -51,7 +51,8 @@ function pickEntry(track, span) {
   return best;
 }
 
-function planSequence(tracks, limit, smartOrder=false) {
+function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
+  if (![4,8,16,32].includes(blendBeats)) blendBeats=16;
   const {tempoRatio,keysClash}=typeof module!=="undefined" ? require("./mashup.js") : window;
   const choices=tracks.map((t,index)=>({ ...t,index }));
   function cost(a,b) {
@@ -81,7 +82,7 @@ function planSequence(tracks, limit, smartOrder=false) {
       const clash=keysClash(prev.key,track.key);
       const beat=sync ? 60/bpm : null;
       const max=Math.min(prev.length/3,length/3);
-      const desired=Math.min(max,sync ? beat*(clash ? 4 : 16) : 1.5);
+      const desired=Math.min(max,sync ? beat*(clash ? 4 : blendBeats) : 1.5);
       let overlap=desired;
       let aligned=false;
       if (sync) {

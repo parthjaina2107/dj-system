@@ -2,7 +2,7 @@
 const {app,BrowserWindow}=require("electron");
 const assert=require("node:assert/strict");
 const path=require("node:path");
-async function render(stop,bass,phrase) {
+async function render(stop,bass,phrase,timed) {
   const rate=24000, starts=[];
   const $=s=>document.querySelector(s);
   let ctx,index=0;
@@ -62,10 +62,21 @@ async function render(stop,bass,phrase) {
     setKey(decks[1],0);
     setKey(decks[2],0);
   }
+  if(timed){
+    mode.value="timed";
+    mode.dispatchEvent(new Event("change"));
+    $("#deck-seconds").value="10";
+    $("#deck-seconds").dispatchEvent(new Event("input"));
+    $("#blend-beats").value="4";
+    $("#blend-beats").dispatchEvent(new Event("change"));
+    if($("#deck-window").hidden || $("#deck-time").textContent!=="10s" ||
+      !$("#blend-plan").textContent.includes("Total 0:26"))throw Error($("#blend-plan").textContent);
+  }
   const preview=$("#blend-plan").textContent;
   if(starts.length)throw Error("Preview started playback");
   $("#auto-dj").click();
   await wait(()=>$("#auto-dj").getAttribute("aria-pressed")==="true");
+  if (timed && (!$("#deck-seconds").disabled || !$("#blend-beats").disabled)) throw Error("Timing lock");
   const paused=stop && ctx.suspend(stop);
   const output=ctx.startRendering();
   if(paused) {
@@ -101,6 +112,10 @@ app.whenReady().then(async()=>{
   const join=await w.webContents.executeJavaScript("("+render.toString()+")(17,false,true)",true);
   console.log("Phrase join",join);
   assert.ok(join.before>0 && join.min>0.995 && join.max<1.005);
+  await w.loadFile(path.resolve("index.html"));
+  const timed=await w.webContents.executeJavaScript("("+render.toString()+")(0,false,false,true)",true);
+  assert.deepEqual(timed.starts.map(t=>Math.round((t-timed.starts[0])*1000)),[0,8000,16000]);
+  assert.match(timed.status,/finished/);
   for(const [stop,bass] of [[0,false],[0,true],[10,true],[0.5,false]]){
     await w.loadFile(path.resolve("index.html"));
     const result=await w.webContents.executeJavaScript("("+render.toString()+")("+stop+","+bass+")",true);

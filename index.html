@@ -132,6 +132,7 @@
           <option value="relay">Stem relay</option>
           <option value="remix">Custom remix</option>
           <option value="mashup">Mashup · layers</option>
+          <option value="timed">Custom timing</option>
           <option value="30">Quick set · 30s</option>
           <option value="60">1 min per deck</option>
           <option value="0">Full tracks</option>
@@ -151,6 +152,11 @@
 
     <section id="blend-monitor" aria-label="Transition preview" hidden>
       <label><input id="smart-order" type="checkbox"> Smart order</label>
+      <label id="deck-window" hidden>Per deck <input id="deck-seconds" type="range" min="10" max="180" step="5" value="20"><output id="deck-time" for="deck-seconds">20s</output></label>
+      <label>Blend<select id="blend-beats" title="Target overlap on compatible beats">
+        <option value="4">4 beats</option><option value="8">8 beats</option>
+        <option value="16" selected>16 beats</option><option value="32">32 beats</option>
+      </select></label>
       <span id="blend-plan"></span>
       <progress id="blend-progress" max="1" value="0" aria-label="Transition progress" hidden></progress>
     </section>

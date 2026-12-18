@@ -102,6 +102,9 @@ input::placeholder { color: #ece8ffcc; }
 .stage canvas { mix-blend-mode: screen; opacity: .94; }
 #blend-monitor:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; background:#15133575; padding:10px 15px; margin-bottom:var(--gap); border-radius:14px; font-size:13px; }
 #blend-monitor label { display:flex; align-items:center; gap:6px; font-weight:600; }
+#blend-monitor #deck-seconds { width:100px; }
+#deck-time { min-width:34px; font-variant-numeric:tabular-nums; }
+#blend-beats { color:white; background:#40396a; padding:4px 8px; border:1px solid #ffffff38; border-radius:8px; }
 #blend-monitor input, #blend-progress { accent-color:#94ffe3; }
 #blend-plan { flex:1; min-width:230px; line-height:1.5; }
 #blend-progress { height:8px; width:120px; }

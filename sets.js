@@ -187,7 +187,8 @@ function installSets(decks, picker, busy) {
   $("sets-close").onclick = () => dialog.close();
   $("sets-save").onclick = () => run(async () => {
     const state = { decks:decks.map(snapshot), favorites, playlist:await picker.snapshot(),
-      controls:globalControls.map(el => el.value) };
+      controls:globalControls.map(el => el.value),
+      timing:{seconds:$("deck-seconds").value,beats:$("blend-beats").value,smart:$("smart-order").checked} };
     if (!await api("save", slot(), state)) throw Error();
     note.textContent = "Saved Set " + slot() + " on this PC.";
   });
@@ -205,6 +206,10 @@ function installSets(decks, picker, busy) {
       try { await load(deck,item); }
       catch { missing.set(deck,item); }
     }
+    const timing = state.timing;
+    $("smart-order").checked = timing?.smart===true;
+    change($("deck-seconds"),timing?.seconds ?? "20");
+    change($("blend-beats"),["4","8","16","32"].includes(timing?.beats) ? timing.beats : "16");
     globalControls.forEach((el,i) => change(el,state.controls[i]));
     note.textContent = (state.recovered ? "Recovered previous save. " : "") +
       (missing.size ? "Some tracks are unavailable. Relink them below." : "Opened paused.");

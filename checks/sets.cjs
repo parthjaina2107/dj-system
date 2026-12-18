@@ -41,11 +41,20 @@ async function exercise() {
   $("#sets-button").click();
   $("#sets-decks button").click();
   await wait(()=>!$("#sets-dialog").inert);
+  $("#set-length").value="timed";
+  $("#deck-seconds").value="45";
+  $("#blend-beats").value="8";
+  $("#smart-order").checked=true;
   $("#sets-save").click();
   await wait(()=>$("#sets-note").textContent.includes("Saved Set"));
   if (saved.favorites.length!==1 || saved.decks[0].cue!==3) throw Error("save");
+  $("#deck-seconds").value="10";
+  $("#blend-beats").value="4";
+  $("#smart-order").checked=false;
   $("#sets-open").click();
   await wait(()=>$("#sets-note").textContent.includes("Opened paused"));
+  if ($("#deck-time").textContent!=="45s" || $("#blend-beats").value!=="8" ||
+      !$("#smart-order").checked || $("#deck-window").hidden) throw Error("Timing restore");
   if (part("bpm").value!=="127" || part("seek").valueAsNumber!==3 || part("loop").getAttribute("aria-pressed")!=="true" || part("playLabel").textContent!=="Play") throw Error("paused restore");
   const pads = part("hotCues").children;
   pads[0].click();

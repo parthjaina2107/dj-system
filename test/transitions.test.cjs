@@ -8,6 +8,18 @@ function track(letter,bpm=120,quiet=0,level=0.1) {
   }));
   return {letter,bpm,rate:1,beatOrigin:0,duration:60,analysis:{frames,frameTime:0.05}};
 }
+test("requested beat counts change both overlaps and preserve short-track limits",()=>{
+  const tracks=["A","B","C"].map(letter=>track(letter));
+  for(const beats of [4,8,16,32]){
+    const plan=planSequence(tracks,60,false,beats);
+    assert.deepEqual(plan.slice(1).map(t=>t.mix.overlap),[beats/2,beats/2]);
+    assert.equal(plan[2].end,180-beats);
+  }
+  const short=planSequence(tracks,10,false,32);
+  assert.ok(short.slice(1).every(t=>t.mix.overlap<=10/3));
+  tracks[1].uncertain=true;
+  assert.ok(planSequence(tracks,60,false,32).slice(1).every(t=>t.mix.overlap<=1.5));
+});
 test("find active sections but preserve a manual cue at zero and full-length intros",()=>{
   const pool=[track("A",120,12),track("B")];
   assert.equal(planSequence(pool,30)[0].offset,12);

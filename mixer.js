@@ -6,7 +6,9 @@
   const status = document.querySelector("#status");
   const playMix = document.querySelector("#play-mix");
   const autoButton = document.querySelector("#auto-dj");
-  const sequenceMode = () => ["30","60","0"].includes(setLength.value);
+  const sequenceMode = () => ["30","60","0","timed"].includes(setLength.value);
+  const deckSeconds = document.querySelector("#deck-seconds");
+  const blendBeats = document.querySelector("#blend-beats");
   const smartOrder = document.querySelector("#smart-order");
   const blendPanel = document.querySelector("#blend-monitor");
   const blendPlan = document.querySelector("#blend-plan");
@@ -1240,7 +1242,7 @@
     }
     crossfade.disabled = locked;
     setLength.disabled = locked;
-    smartOrder.disabled = locked;
+    smartOrder.disabled = deckSeconds.disabled = blendBeats.disabled = locked;
     energy.disabled = locked;
     deckRack.inert = locked;
     document.querySelector("#session-tracks").inert = locked;
@@ -1507,7 +1509,7 @@
       letter:d.letter, bpm:d.bpm, rate:d.rate, key:d.musicalKey, duration:d.duration,
       beatOrigin:d.beatOrigin, cue:d.cue, hasCue:d.hasCue, analysis:d.track.analysis,
       uncertain:!d.manualBpm && !!d.track.beat?.uncertain
-    })),Number(setLength.value),smartOrder.checked);
+    })),setLength.value==="timed" ? deckSeconds.valueAsNumber : Number(setLength.value),smartOrder.checked,Number(blendBeats.value));
   }
 
   function blendLabel(mix) {
@@ -1516,6 +1518,8 @@
   }
 
   function previewSequence(analyzing) {
+    document.querySelector("#deck-window").hidden = setLength.value!=="timed";
+    document.querySelector("#deck-time").textContent = deckSeconds.value+"s";
     blendPanel.hidden = !sequenceMode() || !!autoSet?.performance;
     if (blendPanel.hidden || autoSet) return false;
     blendProgress.hidden = true;
@@ -1527,7 +1531,8 @@
     try {
       const items = sequenceFor(loaded);
       blendPlan.textContent = items.map(t=>loaded[t.index].letter + " " + formatTime(t.offset)).join(" → ") +
-        " · " + blendLabel(items[1].mix);
+        " · " + items.slice(1).map(t=>blendLabel(t.mix)).join(" / ") +
+        " · Total " + formatTime(items.at(-1).end);
       return false;
     } catch (err) {
       blendPlan.textContent = err.message;
@@ -1674,6 +1679,8 @@
   }
 
   smartOrder.addEventListener("change",updateMixButton);
+  deckSeconds.addEventListener("input",updateMixButton);
+  blendBeats.addEventListener("change",updateMixButton);
   for (const deck of decks) {
     for (const control of ["key","bpm"]) deck.ui[control].addEventListener("change",updateMixButton);
     deck.ui.beat.addEventListener("click",updateMixButton);
