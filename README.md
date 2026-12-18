@@ -1,4 +1,4 @@
-# DJ System 2.2.0
+# DJ System 2.3.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -109,6 +109,14 @@ Run **npm run test:sampler** for rendered stereo checks at 44.1 and 48 kHz, and 
 **Shift-click** a step or turn on **Accent** and click it. A diamond marks an accented hit, which plays with 25% more gain before master processing. Accenting an empty step adds a hit. Accent it again to return to normal gain. A regular click with Accent off removes the hit. **Undo** restores the previous grid and accents.
 
 The grid, accents, swing, launch settings and clock for each slot save locally. Older patterns default to 50% swing and normal gain. All slots share the same four pad assignments. Reassigning a pad changes its sound in every pattern. Reopening the app never starts playback.
+
+### Chain patterns
+
+Use **Sampler → Sequencer → Chain** to arrange up to eight bars. Press **+ A** twice, then **+ B** and **+ C** for a four-bar A–A–B–C phrase. Click a bar in the order to remove it. The order saves locally and references the latest edits to each pattern.
+
+**Play chain** runs the order once. Each entry lasts one bar, regardless of the individual pattern's Length setting. The selected clock and launch setting apply throughout. Swing and accents follow each pattern. Sample tails fade out by the end of each bar. An empty pattern or missing pad prevents the entire chain from starting.
+
+During playback the grid follows the active bar. **Stop chain** restores the pattern you were editing. The sidebar stop button still works with the editor closed. The normal **Play pattern** button plays only the selected slot.
 
 ## Save and reopen a set
 
