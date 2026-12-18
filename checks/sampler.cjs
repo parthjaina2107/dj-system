@@ -22,6 +22,7 @@ app.whenReady().then(async()=>{
       if(attacks.length!==8 || attacks.some((n,i)=>Math.abs(n-(0.125+i*0.25)*rate)>2))
         throw Error("Launch timing "+attacks);
       if(samples.some(v=>v>0.501)) throw Error("Cancelled hit leaked");
+      for (const swing of [50,65]) {
       const seq = new OfflineAudioContext(2,rate*5,rate);
       const kit = sampleBank(()=>({context:seq,mixBus:seq.destination}),()=>{},[deck]);
       const rows = [[],[],[],[]].map((_,i)=>Array.from({length:16},(_,step)=>step===i*4 || step===15));
@@ -30,15 +31,21 @@ app.whenReady().then(async()=>{
         sound.getChannelData(i%2).fill(0.5);
         kit.assign(i,sound);
       }
-      await kit.sequence(rows,{bars:2});
+      const accents = rows.map(row=>row.map((_,i)=>i===15 && swing>50));
+      await kit.sequence(rows,{bars:2,swing,accents});
       const out = await seq.startRendering();
       for (let c=0;c<2;c++) {
         const pcm = out.getChannelData(c), starts=[];
         for(let i=1;i<pcm.length;i++) if(pcm[i]>0 && pcm[i-1]===0) starts.push(i);
-        const expected = [0,2].flatMap(bar=>[c*4,8+c*4,15].map(step=>(bar+0.125+step*0.125)*rate));
+        const expected = [0,2].flatMap(bar=>[c*4,8+c*4,15].map(step=>(bar+0.125+step*0.125+(step%2)*(swing-50)/400)*rate));
         if(starts.length!==6 || starts.some((v,i)=>Math.abs(v-expected[i])>2))
           throw Error("Sequencer timing "+starts);
-        if(Math.abs(pcm[Math.round(2.02*rate)]-0.5)>0.001) throw Error("Stacked hit");
+        const hit = 2.02+(swing-50)/400;
+        for (const bar of [0,2]) {
+          if(Math.abs(pcm[Math.round((bar+hit)*rate)]-(swing===50?0.5:0.625))>0.001) throw Error("Accent level");
+          if(Math.abs(pcm[Math.round((bar+0.145+c*0.5)*rate)]-0.25)>0.001) throw Error("Normal level");
+        }
+      }
       }
       const context = new OfflineAudioContext(2,rate/4,rate);
       const mixBus = context.createGain();
@@ -71,6 +78,6 @@ app.whenReady().then(async()=>{
       }
     }
   })()`);
-  console.log("Eight-hit timing, queued cancellation, four stereo pads, smooth retrigger and master stop passed at 44.1/48 kHz");
+  console.log("Swing, accent gain, eight-hit timing, queued cancellation, four stereo pads, smooth retrigger and master stop passed at 44.1/48 kHz");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});

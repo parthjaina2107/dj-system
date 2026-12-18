@@ -30,6 +30,18 @@ function patternRows(rows,bars) {
   return result;
 }
 
+// Swing shifts only the second sixteenth of each pair, preserving every eighth and bar.
+function sampleStepTime(plan,step) {
+  const delay = step%2 ? ((plan.swing ?? 50)-50)/50 : 0;
+  return plan.start+(step+delay)*plan.interval;
+}
+
+function sampleStepAt(plan,time) {
+  if (time<plan.start) return -1;
+  const step = Math.min(plan.hits-1,Math.floor((time-plan.start)/plan.interval));
+  return time<sampleStepTime(plan,step) ? step-1 : step;
+}
+
 // Each trigger owns its envelope. A retiring source cannot clear a newer voice.
 function sampleBank(getAudio, render, decks=[]) {
   const pads = Array.from({length:4},()=>({version:0}));
@@ -75,7 +87,9 @@ function sampleBank(getAudio, render, decks=[]) {
     schedule(index,plan,Array.from({length:plan.hits},(_,i)=>i));
     return true;
   }
-  async function sequence(rows,{bars=1,reference="",grid="bar"}={}) {
+  async function sequence(rows,{bars=1,reference="",grid="bar",swing=50,accents}={}) {
+    if (!Number.isInteger(swing) || swing<50 || swing>75 ||
+        (accents!==undefined && !patternRows(accents,1))) return null;
     const steps = patternRows(rows,bars);
     if (!steps || !steps.some(row=>row.length) ||
         steps.some((row,i)=>row.length && !pads[i].buffer)) return null;
@@ -86,7 +100,7 @@ function sampleBank(getAudio, render, decks=[]) {
     if (token!==generation || pads.some((p,i)=>steps[i].length && p.version!==versions[i])) return null;
     const clock = samplePlan(context.currentTime,decks,{grid,reference,hits:4});
     if (!clock) return null;
-    const plan = {...clock,interval:clock.interval/4,hits:bars*16,pattern:token};
+    const plan = {...clock,interval:clock.interval/4,hits:bars*16,pattern:token,swing,accents};
     if (grid==="now") plan.start += 0.025;
     stopPattern();
     for (const [i,row] of steps.entries()) {
@@ -113,8 +127,9 @@ function sampleBank(getAudio, render, decks=[]) {
     gate.connect(bus);
     const voice = pad.voice = {...plan,gate,sources:new Map()};
     for (const [i,step] of steps.entries()) {
-      const t = plan.start + step*plan.interval;
-      const available = ((steps[i+1] ?? plan.hits)-step)*plan.interval;
+      const t = sampleStepTime(plan,step);
+      const available = sampleStepTime(plan,steps[i+1] ?? plan.hits)-t;
+      const strength = plan.accents?.[index][step%16] ? 1.25 : 1;
       const duration = plan.hits===1 ? pad.buffer.duration : Math.min(available,pad.buffer.duration);
       const fade = Math.min(0.008,duration/3);
       const source = context.createBufferSource();
@@ -123,8 +138,8 @@ function sampleBank(getAudio, render, decks=[]) {
       source.buffer = pad.buffer;
       source.connect(envelope).connect(gate);
       gain.setValueAtTime(0,t);
-      gain.linearRampToValueAtTime(1,t+fade);
-      gain.setValueAtTime(1,t+duration-fade);
+      gain.linearRampToValueAtTime(strength,t+fade);
+      gain.setValueAtTime(strength,t+duration-fade);
       gain.linearRampToValueAtTime(0,t+duration);
       voice.sources.set(source,t);
       source.onended = () => {
@@ -151,7 +166,7 @@ function sampleBank(getAudio, render, decks=[]) {
       if (!d) return;
       if (!d.audible || d.voice!==v.clock || d.bpm*d.rate!==v.bpm || d.beatOrigin!==v.origin) stop(i);
       else {
-        const step = Math.min(v.hits,Math.floor((v.gate.context.currentTime-v.start)/v.interval)+1);
+        const step = sampleStepAt(v,v.gate.context.currentTime)+1;
         if (step!==v.step) { v.step=step; render(i,p); }
       }
     });
@@ -295,4 +310,4 @@ function installSampler(getAudio,decks) {
   };
 }
 
-if (typeof module!=="undefined") module.exports = {sampleBank,samplePlan,patternRows};
+if (typeof module!=="undefined") module.exports = {sampleBank,samplePlan,patternRows,sampleStepAt,sampleStepTime};

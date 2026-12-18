@@ -91,6 +91,25 @@ test("invalid, empty or missing rows never launch a partial pattern",async()=>{
   assert.equal(await pending,null);
   assert.equal(sources.length,0);
 });
+test("swing keeps bar boundaries, adjusts gate lengths and matches the playhead",async()=>{
+  const {sampleStepAt,sampleStepTime} = require("../sampler.js");
+  const {bank,sources} = rig([anchor("A")]);
+  bank.assign(0,{duration:4});
+  const rows = [beat(0,1,2,15),beat(),beat(),beat()];
+  for (const swing of [49,76,NaN,55.5]) assert.equal(await bank.sequence(rows,{swing}),null);
+  assert.equal(await bank.sequence(rows,{accents:[[true]]}),null);
+  const plan = await bank.sequence(rows,{bars:4,swing:75});
+  assert.equal(sources.length,16);
+  assert.equal(sources[0].length,0.1875);
+  assert.equal(sources[1].length,0.0625);
+  assert.equal(sources.at(-1).startTime+sources.at(-1).length,plan.start+8);
+  for(let i=0;i<64;i++) {
+    const t = sampleStepTime(plan,i);
+    assert.equal(t,plan.start+i*0.125+(i%2)*0.0625);
+    assert.equal(sampleStepAt(plan,t-0.0001),i-1);
+    assert.equal(sampleStepAt(plan,t),i);
+  }
+});
 test("pads share a level on the master bus and retriggers retire only the old voice",async ()=>{
   const {bank,sources,gains,mixBus} = rig();
   assert.equal(await bank.trigger(0),false);

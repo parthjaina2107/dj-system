@@ -92,7 +92,7 @@ function installSequencer(bank,slots,getAudio,info) {
           state(false);
           return announce("Pattern ended.");
         }
-        const step = Math.floor((context.currentTime-plan.start)/plan.interval);
+        const step = sampleStepAt(plan,context.currentTime);
         mark(step<0 ? -1 : step%16);
         const text = step<0 ? "Queued" : "Bar "+(1+Math.floor(step/16))+" / "+bars.value+" · Step "+(1+step%16);
         if (position.textContent!==text) position.textContent=text;
