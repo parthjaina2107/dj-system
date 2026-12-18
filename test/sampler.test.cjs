@@ -110,6 +110,31 @@ test("swing keeps bar boundaries, adjusts gate lengths and matches the playhead"
     assert.equal(sampleStepAt(plan,t),i);
   }
 });
+test("chain repeats on a single clock, applies slot swing and cuts tails at bar boundaries",async()=>{
+  const {bank,sources} = rig([anchor("A")]);
+  bank.assign(0,{duration:5});
+  bank.assign(1,{duration:5});
+  const a = {rows:[beat(0,15),beat(),beat(),beat()],swing:75};
+  const b = {rows:[beat(),beat(1),beat(),beat()]};
+  const plan = await bank.chain([a,b,a]);
+  assert.equal(plan.hits,48);
+  assert.deepEqual(sources.map(s=>s.startTime),[2.25,4.1875,6.25,8.1875,4.375]);
+  assert.equal(sources[1].length,0.0625);
+  assert.equal(sources[4].length,1.875);
+  bank.stopPattern();
+  assert.ok(sources.every(s=>s.end===1));
+});
+test("invalid chains fail before replacing a playing pattern",async()=>{
+  const {bank,sources} = rig([anchor("A")]);
+  bank.assign(0,{duration:1});
+  const a = {rows:[beat(0),beat(),beat(),beat()]};
+  const plan = await bank.chain([a]);
+  for (const invalid of [[],Array(9).fill(a),[a,null],[a,{rows:a.rows,swing:99}],
+      [a,{rows:[beat(),beat(1),beat(),beat()]}],[a,{rows:a.rows.map(()=>beat())}]])
+    assert.equal(await bank.chain(invalid),null);
+  assert.equal(sources.length,1);
+  assert.equal(bank.playing(plan.pattern),true);
+});
 test("pads share a level on the master bus and retriggers retire only the old voice",async ()=>{
   const {bank,sources,gains,mixBus} = rig();
   assert.equal(await bank.trigger(0),false);

@@ -32,7 +32,8 @@ function patternRows(rows,bars) {
 
 // Swing shifts only the second sixteenth of each pair, preserving every eighth and bar.
 function sampleStepTime(plan,step) {
-  const delay = step%2 ? ((plan.swing ?? 50)-50)/50 : 0;
+  const swing = plan.chain?.[Math.floor(step/16)]?.swing ?? plan.swing ?? 50;
+  const delay = step%2 ? (swing-50)/50 : 0;
   return plan.start+(step+delay)*plan.interval;
 }
 
@@ -91,6 +92,21 @@ function sampleBank(getAudio, render, decks=[]) {
     if (!Number.isInteger(swing) || swing<50 || swing>75 ||
         (accents!==undefined && !patternRows(accents,1))) return null;
     const steps = patternRows(rows,bars);
+    return launch(steps,{bars,swing,accents},reference,grid);
+  }
+  function chain(patterns,{reference="",grid="bar"}={}) {
+    if (!Array.isArray(patterns) || !patterns.length || patterns.length>8) return null;
+    const steps = [[],[],[],[]];
+    for (const [bar,item] of patterns.entries()) {
+      const hits = patternRows(item?.rows,1);
+      const swing = item?.swing ?? 50;
+      if (!hits || !hits.some(row=>row.length) || !Number.isInteger(swing) || swing<50 || swing>75 ||
+          (item.accents!==undefined && !patternRows(item.accents,1))) return null;
+      hits.forEach((row,i)=>steps[i].push(...row.map(step=>step+16*bar)));
+    }
+    return launch(steps,{bars:patterns.length,chain:patterns},reference,grid);
+  }
+  async function launch(steps,settings,reference,grid) {
     if (!steps || !steps.some(row=>row.length) ||
         steps.some((row,i)=>row.length && !pads[i].buffer)) return null;
     const token = ++generation;
@@ -100,7 +116,7 @@ function sampleBank(getAudio, render, decks=[]) {
     if (token!==generation || pads.some((p,i)=>steps[i].length && p.version!==versions[i])) return null;
     const clock = samplePlan(context.currentTime,decks,{grid,reference,hits:4});
     if (!clock) return null;
-    const plan = {...clock,interval:clock.interval/4,hits:bars*16,pattern:token,swing,accents};
+    const plan = {...clock,interval:clock.interval/4,hits:settings.bars*16,pattern:token,...settings};
     if (grid==="now") plan.start += 0.025;
     stopPattern();
     for (const [i,row] of steps.entries()) {
@@ -128,8 +144,11 @@ function sampleBank(getAudio, render, decks=[]) {
     const voice = pad.voice = {...plan,gate,sources:new Map()};
     for (const [i,step] of steps.entries()) {
       const t = sampleStepTime(plan,step);
-      const available = sampleStepTime(plan,steps[i+1] ?? plan.hits)-t;
-      const strength = plan.accents?.[index][step%16] ? 1.25 : 1;
+      const bar = Math.floor(step/16);
+      const limit = plan.chain ? (bar+1)*16 : plan.hits;
+      const available = sampleStepTime(plan,Math.min(steps[i+1] ?? limit,limit))-t;
+      const accents = plan.chain ? plan.chain[bar].accents : plan.accents;
+      const strength = accents?.[index][step%16] ? 1.25 : 1;
       const duration = plan.hits===1 ? pad.buffer.duration : Math.min(available,pad.buffer.duration);
       const fade = Math.min(0.008,duration/3);
       const source = context.createBufferSource();
@@ -171,7 +190,7 @@ function sampleBank(getAudio, render, decks=[]) {
       }
     });
   }
-  return {assign,trigger,stop,level,stopFor,refresh,sequence,stopPattern,
+  return {assign,trigger,stop,level,stopFor,refresh,sequence,chain,stopPattern,
     playing:token=>pads.some(p=>p.voice?.pattern===token && token!=null),
     stopAll:()=>{ generation++; pads.forEach((_,i)=>stop(i)); },
     active:()=>pads.some(p=>p.voice)};

@@ -47,6 +47,17 @@ app.whenReady().then(async()=>{
         }
       }
       }
+      const chainClock = new OfflineAudioContext(1,rate*5,rate);
+      const player = sampleBank(()=>({context:chainClock,mixBus:chainClock.destination}),()=>{},[deck]);
+      const sample = chainClock.createBuffer(1,rate*3,rate);
+      sample.getChannelData(0).fill(0.6);
+      player.assign(0,sample);
+      const hitsAt = n=>Array.from({length:4},(_,i)=>Array.from({length:16},(_,j)=>i===0 && j===n));
+      await player.chain([{rows:hitsAt(15),accents:hitsAt(15),swing:75},{rows:hitsAt(1)}]);
+      const chainAudio = (await chainClock.startRendering()).getChannelData(0);
+      for (const [time,value] of [[2.04,0],[2.09,0.375],[2.15,0],[2.28,0.3],[4.15,0]]) {
+        if(Math.abs(chainAudio[Math.round(time*rate)]-value)>0.0001) throw Error("Chain boundary at "+time);
+      }
       const context = new OfflineAudioContext(2,rate/4,rate);
       const mixBus = context.createGain();
       mixBus.connect(context.destination);
