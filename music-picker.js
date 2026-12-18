@@ -57,6 +57,10 @@ function createMusicPicker(decks) {
   }
 
   function open(deck) {
+    if (!dialog.open) {
+      operation++;
+      controls.disabled = false;
+    }
     destination.value = deck.letter;
     refreshDeckTargets();
     setMessage("");
@@ -234,6 +238,8 @@ function createMusicPicker(decks) {
     }
   });
   dialog.addEventListener("close", () => {
+    // Closing the previous picker queues an event that may arrive after reopening.
+    if (dialog.open) return;
     operation++;
     controls.disabled = false;
     window.musicSources.cancel();

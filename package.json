@@ -1,6 +1,6 @@
 {
   "name": "dj-system",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Three-deck desktop DJ mixer with audio-reactive visuals",
   "main": "main.cjs",
@@ -24,6 +24,7 @@
     "test:monitor": "electron checks/monitor.cjs",
     "test:midi": "electron checks/midi.cjs",
     "test:scratch": "electron checks/scratch.cjs",
+    "test:album": "electron checks/album.cjs",
     "test:transitions": "electron checks/transitions.cjs",
     "demo:mix": "electron checks/mix-demo.cjs",
     "test:quality": "node checks/quality.cjs",
