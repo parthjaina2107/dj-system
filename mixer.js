@@ -105,6 +105,48 @@
     return peaks;
   }
 
+  async function decodeTrack(bytes) {
+    let data = bytes;
+    if (ArrayBuffer.isView(bytes)) {
+      data = bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer
+        : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    }
+    const picture = albumPicture(data);
+    let buffer;
+    try {
+      buffer = await getAudio().context.decodeAudioData(data);
+    } catch {
+      throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
+    }
+    return {buffer,picture};
+  }
+
+  async function fillDecks(targets,files,current,progress) {
+    const versions = targets.map(d=>d.loadVersion);
+    const valid = () => current() && !autoSet && !startingSet && !stemJob &&
+      targets.every((d,i)=>!d.voice && !d.loading && d.loadVersion===versions[i]);
+    const prepared = [];
+    for (const [i,file] of files.entries()) {
+      if (!valid()) throw Error("Stop Auto DJ and pause the destination decks before loading.");
+      progress("Preparing "+(i+1)+" of "+files.length+" · "+file.name);
+      try {
+        const {bytes,...metadata} = await localAudio(file);
+        if (!current()) return;
+        const {buffer,picture} = await decodeTrack(bytes);
+        prepared.push({...metadata,buffer,picture});
+      } catch {
+        throw Error("Could not open "+file.name+". Decks unchanged.");
+      }
+    }
+    if (!valid()) throw Error("Decks changed while preparing. Select the files again.");
+    // Commit together only after all files decode and the destinations are still paused.
+    prepared.forEach(({picture,...track},i)=>{
+      targets[i].load({...track,art:picture && URL.createObjectURL(picture)});
+    });
+    status.textContent = "Loaded "+targets.map(d=>d.letter+" · "+d.track.title).join(" / ")+". Ready to mix.";
+  }
+
   class Deck {
     constructor(letter, initialLevel) {
       this.letter = letter;
@@ -188,6 +230,10 @@
       this.root.addEventListener("drop", async event => {
         event.preventDefault();
         this.root.classList.remove("dragging");
+        if (event.dataTransfer.files.length>1) {
+          picker.batch(this,Array.from(event.dataTransfer.files));
+          return;
+        }
         const [file] = event.dataTransfer.files;
         if (!file) return;
         try {
@@ -448,19 +494,7 @@
       try {
         const { bytes, ...metadata } = await read();
         if (!valid()) return false;
-        let data = bytes;
-        if (ArrayBuffer.isView(bytes)) {
-          data = bytes.byteLength === bytes.buffer.byteLength
-            ? bytes.buffer
-            : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        }
-        const picture = albumPicture(data);
-        let buffer;
-        try {
-          buffer = await getAudio().context.decodeAudioData(data);
-        } catch {
-          throw new Error("Couldn’t decode this audio. Try another track, MP3 or WAV file.");
-        }
+        const {buffer,picture} = await decodeTrack(bytes);
         if (!valid()) return false;
         this.load({ ...metadata, buffer, art: picture && URL.createObjectURL(picture) });
         status.textContent = `Loaded ${metadata.title} on Deck ${this.letter}.`;
@@ -947,7 +981,7 @@
   installMidi(decks);
   const monitor = installMonitor(decks, () => audio?.context.currentTime ?? 0);
   refreshCache();
-  const picker = createMusicPicker(decks);
+  const picker = createMusicPicker(decks,fillDecks);
   const library = createLibrary(decks, picker);
 
   function refreshPhrases() {

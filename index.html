@@ -283,12 +283,12 @@
 
       <section id="files-panel" hidden>
         <div class="local-actions">
-          <button class="primary-action" id="choose-audio" type="button">Choose audio file</button>
+          <button class="primary-action" id="choose-audio" type="button">Choose audio files</button>
           <button id="choose-playlist" type="button">Import playlist</button>
         </div>
-        <input id="audio-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus" hidden>
+        <input id="audio-file" type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus" hidden>
         <input id="playlist-file" type="file" accept=".wpl,.m3u,.m3u8,.pls,.xspf,.json" hidden>
-        <p class="picker-hint">Open MP3, WAV and other audio files, or import WPL, M3U, M3U8, PLS and XSPF playlists.</p>
+        <p class="picker-hint">Select up to three audio files. They load paused in order from the selected deck, wrapping from C to A. Pause destination decks first. Import WPL, M3U, M3U8, PLS and XSPF playlists separately.</p>
         <p class="picker-hint">For Spotify, import a playlist or library JSON file from your account data export. Use Match file to supply the audio for each song.</p>
         <input id="playlist-filter" type="search" aria-label="Filter playlist tracks" placeholder="Filter by song, artist or playlist" hidden>
         <ul class="music-results" id="playlist-results" aria-label="Playlist tracks"></ul>

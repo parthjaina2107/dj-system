@@ -15,7 +15,7 @@ async function sourceResult(request) {
   return result.value;
 }
 
-function createMusicPicker(decks) {
+function createMusicPicker(decks,fillDecks) {
   const dialog = document.querySelector("#music-picker");
   const controls = document.querySelector("#picker-controls");
   const destination = document.querySelector("#target-deck");
@@ -195,6 +195,7 @@ function createMusicPicker(decks) {
 
   function chooseFile(entry = null) {
     matchingEntry = entry;
+    audioInput.multiple = !entry;
     audioInput.click();
   }
 
@@ -273,12 +274,24 @@ function createMusicPicker(decks) {
   }
   moreOnline.addEventListener("click", () => search(searchTerm, searchPage + 1));
   document.querySelector("#choose-audio").addEventListener("click", () => chooseFile());
+  function batch(deck,selection) {
+    if (!dialog.open) openFiles(deck,false);
+    if (selection.length>decks.length) return setMessage("Choose up to three audio files. Decks unchanged.",true);
+    const first = decks.indexOf(deck);
+    const targets = selection.map((_,i)=>decks[(first+i)%decks.length]);
+    return run("Preparing audio…",async current=>{
+      await fillDecks(targets,selection,current,text=>setMessage(text));
+      if (current()) dialog.close();
+    });
+  }
   audioInput.addEventListener("change", () => {
-    const [file] = audioInput.files;
+    const selection = Array.from(audioInput.files);
+    const [file] = selection;
     audioInput.value = "";
     const entry = matchingEntry;
     matchingEntry = null;
     if (!file) return;
+    if (selection.length>1 && !entry) return batch(decks.find(d=>d.letter===destination.value),selection);
     load(() => localAudio(file, entry), () => {
       if (!entry) return;
       matches.set(entry.id, file);
@@ -345,5 +358,5 @@ function createMusicPicker(decks) {
     visibleEntries = 40;
     renderPlaylist();
   }
-  return { open, showCredits, browse, openFiles, snapshot, restore };
+  return { open, showCredits, browse, openFiles, snapshot, restore, batch };
 }

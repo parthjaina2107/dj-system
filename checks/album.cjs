@@ -32,7 +32,14 @@ app.whenReady().then(async()=>{
   const cmd=(name,params)=>web.debugger.sendCommand("DOM."+name,params);
   const {root}=await cmd("getDocument");
   const {nodeId}=await cmd("querySelector",{nodeId:root.nodeId,selector:"#audio-file"});
-  for (const [i,file] of files.entries()){
+  if (process.env.DJ_BATCH==="1") {
+    await js(`$("#add-music").click();choose("#target-deck","A")`);
+    await cmd("setFileInputFiles",{nodeId,files});
+    await wait("!$('#music-picker').open");
+    const titles=await js("Array.from(document.querySelectorAll('.deck [data-part=title]'),n=>n.textContent)");
+    assert.deepEqual(titles,files.map(f=>path.parse(f).name));
+    console.log("Batch loaded",titles);
+  } else for (const [i,file] of files.entries()){
     await js(`$("#add-music").click();choose("#target-deck","${"ABC"[i]}")`);
     await cmd("setFileInputFiles",{nodeId,files:[file]});
     await js("$('#music-picker').dispatchEvent(new Event('close'))");

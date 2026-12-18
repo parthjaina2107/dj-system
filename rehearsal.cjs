@@ -35,7 +35,14 @@ async function exercise(seconds) {
     return draw.apply(this,args);
   };
   const decks = [...document.querySelectorAll(".deck")];
-  for (const [i,d] of decks.entries()) {
+  if (seconds===8) {
+    const group = new DataTransfer();
+    for (const hz of [88,220,440]) group.items.add(tone(hz));
+    decks[0].dispatchEvent(new DragEvent("drop",{dataTransfer:group}));
+    await until(()=>decks.every(d=>d.dataset.loaded==="true"));
+    if (decks.some(d=>d.dataset.playing==="true")) throw Error("Batch autoplay");
+    for (const deck of decks) deck.querySelector("[data-part=loop]").click();
+  } else for (const [i,d] of decks.entries()) {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(tone([88,220,440][i]));
     d.dispatchEvent(new DragEvent("drop",{dataTransfer}));
