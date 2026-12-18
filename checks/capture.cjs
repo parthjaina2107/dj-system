@@ -209,18 +209,34 @@ app.whenReady().then(async () => {
     if(!$("seq-note").textContent.includes("pad 1")) throw Error("Missing pad guard");
     $("seq-clear").click();
     cells[32].click();
-    cells[40].click();
+    $("seq-accent").click();
+    cells[39].click();
+    $("seq-accent").click();
+    cells[32].dispatchEvent(new MouseEvent("click",{shiftKey:true}));
+    if(!cells[32].hasAttribute("data-accent") || !cells[39].hasAttribute("data-accent")) throw Error("Accent edit");
+    cells[32].dispatchEvent(new MouseEvent("click",{shiftKey:true}));
+    change($("seq-swing"),"70");
+    $("seq-straight").click();
+    if($("seq-swing").value!=="50") throw Error("Straight reset");
+    change($("seq-swing"),"65");
     $("seq-clear").click();
     $("seq-undo").click();
     change($("seq-grid"),"beat");
     change($("seq-clock"),"A");
     change($("seq-bars"),"2");
+    const legacy = Array.from({length:4},()=>Array(16).fill(false));
+    legacy[1][1]=true;
+    localStorage.setItem("dj.sequence.v1.B",JSON.stringify({rows:legacy,bars:"4",clock:"C",grid:"bar"}));
     change($("seq-slot"),"B");
+    if(cells[17].getAttribute("aria-pressed")!=="true" || $("seq-swing").value!=="50" ||
+       $("seq-steps").querySelector("[data-accent]")) throw Error("Legacy pattern");
     if(cells[32].getAttribute("aria-pressed")!=="false") throw Error("Pattern slot leak");
     change($("seq-slot"),"A");
+    if(!cells[39].hasAttribute("data-accent") || cells[32].hasAttribute("data-accent") ||
+        $("seq-amount").textContent!=="65%") throw Error("Accent undo or swing recall");
     $("seq-play").click();
     await wait(()=>$("seq-position").textContent.includes("Bar 1"));
-    if(!cells[32].disabled || pad.dataset.clock!=="A") throw Error("Sequencer clock or lock");
+    if(!cells[32].disabled || !$("seq-swing").disabled || !$("seq-accent").disabled || pad.dataset.clock!=="A") throw Error("Sequencer clock or lock");
     $("seq-close").click();
     $("seq-quick").click();
     if(pad.dataset.live==="true" || $("seq-quick").hasAttribute("data-running")) throw Error("Stop pattern");
@@ -238,7 +254,7 @@ app.whenReady().then(async () => {
       throw Error(f.toString());
     };
     const restored = $("seq-steps").querySelectorAll('[aria-pressed="true"]');
-    if(restored.length!==2 || $("seq-clock").value!=="A" || $("seq-bars").value!=="2" ||
+    if(restored.length!==2 || !restored[1].hasAttribute("data-accent") || $("seq-swing").value!=="65" || $("seq-clock").value!=="A" || $("seq-bars").value!=="2" ||
        $("seq-play").hasAttribute("data-running")) throw Error("Pattern recall");
     const row = $("sample-pads").children[2];
     const pad = row.firstElementChild;

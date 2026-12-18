@@ -150,6 +150,10 @@ async function exercise(seconds) {
     $("#seq-open").click();
     const cells = [...$("#seq-steps").querySelectorAll("button")];
     for (const n of [0,3,6,10,15]) cells[n].click();
+    $("#seq-swing").value = "65";
+    $("#seq-swing").dispatchEvent(new Event("change"));
+    cells[3].dispatchEvent(new MouseEvent("click",{shiftKey:true}));
+    if (!cells[3].hasAttribute("data-accent") || $("#seq-amount").textContent!=="65%") throw Error("Groove controls");
     $("#seq-clock").value = "B";
     $("#seq-grid").value = "beat";
     $("#seq-play").click();

@@ -6,10 +6,11 @@ function installSequencer(bank,slots,getAudio,info) {
   const slot = el("slot"), clock = el("clock"), grid = el("grid"), bars = el("bars");
   const quick = el("quick"), play = el("play"), note = el("note"), position = el("position");
   const cells = [], headers = [], labels = [];
-  const controls = [slot,clock,grid,bars,el("clear")];
+  const swing = el("swing"), accent = el("accent");
+  const controls = [slot,clock,grid,bars,el("clear"),swing,accent,el("straight")];
   const empty = ()=>Array.from({length:4},()=>Array(16).fill(false));
   const message = "Select steps, then play a deck with BPM. Changes save on this PC.";
-  let rows, previous, serial = 0, timer, running = false, column = -1;
+  let rows, accents, previous, serial = 0, timer, running = false, column = -1;
 
   function announce(text) {
     note.textContent = text;
@@ -18,19 +19,37 @@ function installSequencer(bank,slots,getAudio,info) {
   function key() { return "dj.sequence.v1."+slot.value; }
   function save() {
     try {
-      localStorage.setItem(key(),JSON.stringify({rows,clock:clock.value,grid:grid.value,bars:bars.value}));
+      localStorage.setItem(key(),JSON.stringify({rows,accents,swing:swing.valueAsNumber,clock:clock.value,grid:grid.value,bars:bars.value}));
       localStorage.setItem("dj.sequence.slot",slot.value);
-      note.textContent = message;
+      guidance();
     } catch { announce("Storage unavailable. Changes are temporary."); }
   }
+  function guidance() {
+    note.textContent = accent.getAttribute("aria-pressed")==="true" ?
+      "Accent mode · Click to emphasize a hit or add an accented step. Click again for normal volume." :
+      "Click to toggle a step. Shift-click to accent it. Changes save on this PC.";
+  }
+  function showSwing() {
+    el("amount").textContent = swing.value+"%";
+    swing.setAttribute("aria-valuetext",swing.value==="50" ? "50%, straight" : swing.value+"% swing");
+  }
   function paint() {
-    cells.forEach((row,i)=>row.forEach((cell,j)=>cell.setAttribute("aria-pressed",String(rows[i][j]))));
+    cells.forEach((row,i)=>row.forEach((cell,j)=>{
+      cell.setAttribute("aria-pressed",String(rows[i][j]));
+      cell.toggleAttribute("data-accent",accents[i][j]);
+      cell.setAttribute("aria-label","Pad "+(i+1)+", step "+(j+1)+(accents[i][j]?", accented":""));
+    }));
     el("undo").disabled = running || !previous;
   }
   function restore() {
     let data;
     try { data = JSON.parse(localStorage.getItem(key())); } catch {}
     rows = patternRows(data?.rows,1) ? data.rows : empty();
+    accents = patternRows(data?.accents,1) ?
+      data.accents.map((row,i)=>row.map((on,j)=>on && rows[i][j])) : empty();
+    swing.value = Number.isInteger(data?.swing) && data.swing>=50 && data.swing<=75 ? data.swing : 50;
+    showSwing();
+    accent.setAttribute("aria-pressed","false");
     previous = null;
     clock.value = ["A","B","C"].includes(data?.clock) ? data.clock : "";
     grid.value = ["beat","now"].includes(data?.grid) ? data.grid : "bar";
@@ -38,9 +57,10 @@ function installSequencer(bank,slots,getAudio,info) {
     note.textContent = message;
     paint();
   }
-  function change(next) {
-    previous = rows;
+  function change(next,nextAccents=empty()) {
+    previous = {rows,accents};
     rows = next;
+    accents = nextAccents;
     paint();
     save();
   }
@@ -79,7 +99,7 @@ function installSequencer(bank,slots,getAudio,info) {
     if (missing>=0) return announce("Assign a sample to pad "+(missing+1)+" in Recordings first.");
     state(true);
     try {
-      const plan = await bank.sequence(rows,{grid:grid.value,reference:clock.value,bars:Number(bars.value)});
+      const plan = await bank.sequence(rows,{accents,swing:swing.valueAsNumber,grid:grid.value,reference:clock.value,bars:Number(bars.value)});
       if (id!==serial) return;
       if (!plan) {
         state(false);
@@ -126,20 +146,33 @@ function installSequencer(bank,slots,getAudio,info) {
       cell.dataset.lane = i;
       if (j%4===0) cell.dataset.beat = "";
       cell.setAttribute("aria-label","Pad "+(i+1)+", step "+(j+1));
-      cell.onclick = ()=>{
-        const next = rows.map(r=>r.slice());
-        next[i][j] = !next[i][j];
-        change(next);
+      cell.onclick = event=>{
+        const next = rows.map(r=>r.slice()), emphasis = accents.map(r=>r.slice());
+        if (event.shiftKey || accent.getAttribute("aria-pressed")==="true") {
+          next[i][j] = true;
+          emphasis[i][j] = !emphasis[i][j];
+        } else {
+          next[i][j] = !next[i][j];
+          emphasis[i][j] = false;
+        }
+        change(next,emphasis);
       };
       row.push(cell);
       controls.push(cell);
       board.append(cell);
     }
   }
+  swing.oninput = showSwing;
+  swing.onchange = ()=>{ showSwing(); save(); };
+  el("straight").onclick = ()=>{ swing.value=50; swing.onchange(); };
+  accent.onclick = ()=>{
+    accent.setAttribute("aria-pressed",String(accent.getAttribute("aria-pressed")!=="true"));
+    guidance();
+  };
   for (const input of [clock,grid,bars]) input.onchange = save;
   slot.onchange = ()=>{restore();save();state(false);};
   el("clear").onclick = ()=>change(empty());
-  el("undo").onclick = ()=>{ rows=previous; previous=null; paint(); save(); };
+  el("undo").onclick = ()=>{ ({rows,accents}=previous); previous=null; paint(); save(); };
   el("open").onclick = ()=>{
     labels.forEach((label,i)=>label.title=label.textContent=!slots[i].play.disabled && slots[i].saved ?
       (i+1)+" · "+slots[i].saved.label : (i+1)+" · Empty");

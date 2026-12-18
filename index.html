@@ -458,6 +458,13 @@
       <label>Launch<select id="seq-grid"><option value="bar">Next bar</option><option value="beat">Next beat</option><option value="now">Instant</option></select></label>
       <label>Length<select id="seq-bars"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option></select></label>
     </div>
+    <div class="seq-groove">
+      <label for="seq-swing">Swing</label>
+      <input id="seq-swing" type="range" min="50" max="75" value="50" step="1">
+      <output id="seq-amount" for="seq-swing">50%</output>
+      <button id="seq-straight">Straight</button>
+      <button id="seq-accent" aria-pressed="false" title="Toggle accent editing or Shift-click a step">◆ Accent</button>
+    </div>
     <div id="seq-steps"></div>
     <p id="seq-note" role="status">Select steps, then play a deck with BPM. Patterns save on this PC.</p>
     <footer>
