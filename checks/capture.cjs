@@ -240,6 +240,27 @@ app.whenReady().then(async () => {
     $("seq-close").click();
     $("seq-quick").click();
     if(pad.dataset.live==="true" || $("seq-quick").hasAttribute("data-running")) throw Error("Stop pattern");
+    $("seq-open").click();
+    const add = $("seq-add").children;
+    add[0].click();
+    add[2].click();
+    $("seq-chain-play").click();
+    if(!$("seq-note").textContent.includes("pattern C") || pad.dataset.live==="true") throw Error("Empty chain guard");
+    change($("seq-slot"),"C");
+    cells[35].click();
+    cells[47].click();
+    change($("seq-slot"),"A");
+    add[3].click();
+    $("seq-order").children[2].click();
+    add[0].click();
+    $("seq-chain-play").click();
+    await wait(()=>$("seq-position").textContent.includes("C · Bar 2"));
+    if($("seq-slot").value!=="C" || $("seq-swing").value!=="50" || $("seq-order").querySelector("[data-bar]")?.textContent!=="C" || !add[0].disabled ||
+        cells[35].getAttribute("aria-pressed")!=="true" || $("seq-amount").textContent!=="50%") throw Error("Chain display");
+    $("seq-play").click();
+    if($("seq-slot").value!=="A" || $("seq-bars").value!=="2" || $("seq-amount").textContent!=="65%" || !cells[39].hasAttribute("data-accent") ||
+       pad.dataset.live==="true") throw Error("Chain stop or restore");
+    $("seq-close").click();
     for(const deck of decks.slice(0,2)) deck.querySelector("[data-part=play]").click();
   })()`,true);
   // A fresh page has no injected oscillator or decks. Only the sampler can reach the WAV.
@@ -253,6 +274,7 @@ app.whenReady().then(async () => {
       }
       throw Error(f.toString());
     };
+    if ($("seq-order").textContent!=="ACA" || $("seq-chain-play").disabled) throw Error("Chain recall");
     const restored = $("seq-steps").querySelectorAll('[aria-pressed="true"]');
     if(restored.length!==2 || !restored[1].hasAttribute("data-accent") || $("seq-swing").value!=="65" || $("seq-clock").value!=="A" || $("seq-bars").value!=="2" ||
        $("seq-play").hasAttribute("data-running")) throw Error("Pattern recall");
@@ -299,6 +321,6 @@ app.whenReady().then(async () => {
   const mp3 = await exportMp3(file);
   assert.ok((await fs.stat(mp3)).size>10000);
   await fs.rm(dir,{recursive:true});
-  console.log("Three sampler clocks, roll, cancel, waveform trim, zoom, previews, deck loads, 24-bit capture, bit-exact FLAC and MP3 passed");
+  console.log("Pattern chaining and recall, three sampler clocks, roll, cancel, waveform trim, zoom, previews, deck loads, 24-bit capture, bit-exact FLAC and MP3 passed");
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});

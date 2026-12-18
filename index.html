@@ -466,6 +466,14 @@
       <button id="seq-accent" aria-pressed="false" title="Toggle accent editing or Shift-click a step">◆ Accent</button>
     </div>
     <div id="seq-steps"></div>
+    <section class="seq-chain" aria-label="Pattern chain">
+      <div><strong>Chain</strong><span>One bar per slot · Click a bar to remove</span>
+        <button id="seq-chain-play" disabled>▶ Play chain</button>
+      </div>
+      <div><div id="seq-add"></div><div id="seq-order" aria-label="Bar order"></div>
+        <output id="seq-count">0 / 8</output>
+      </div>
+    </section>
     <p id="seq-note" role="status">Select steps, then play a deck with BPM. Patterns save on this PC.</p>
     <footer>
       <button id="seq-clear">Clear grid</button><button id="seq-undo" disabled>Undo</button>

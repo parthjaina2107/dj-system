@@ -156,7 +156,9 @@ async function exercise(seconds) {
     if (!cells[3].hasAttribute("data-accent") || $("#seq-amount").textContent!=="65%") throw Error("Groove controls");
     $("#seq-clock").value = "B";
     $("#seq-grid").value = "beat";
-    $("#seq-play").click();
+    $("#seq-add button").click();
+    $("#seq-add button").click();
+    $("#seq-chain-play").click();
     await until(()=>$("#seq-position").textContent.includes("Bar 1"));
     if (pad.dataset.clock!=="B" || !$("#seq-steps [data-current]")) throw Error("Pattern failed");
     $("#seq-close").click();
