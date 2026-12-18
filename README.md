@@ -1,8 +1,14 @@
-# DJ System 2.4.0
+# DJ System 2.5.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
+
+## Load an album selection
+
+In **Files & playlists**, select the starting deck and click **Choose audio files**. Select two or three tracks together, or drop them together on a deck. The file order fills A → B → C and wraps around. Dropping two songs on C replaces C and A while leaving B alone.
+
+Pause the destination decks first and stop Auto DJ or stem preparation. The mixer decodes every selected file before replacing any deck. A failed decode, cancellation or selection of more than three files leaves the previous tracks in place. The new tracks load paused. Press **Auto DJ** when ready.
 
 ## Auto DJ transitions
 
@@ -15,7 +21,7 @@ The library sidebar searches online music and lists the tracks currently on the 
 
 Run `npm run test:transitions` to check rendered handoffs and cancellation in Electron. With FFmpeg on PATH, `npm run demo:mix` renders a 56-second MP3 from three synthesized tracks at 120, 126 and 116 BPM. Listen for Deck B from 0:16 to 0:24 and Deck C from 0:32 to 0:40.
 
-For a local playback check, set **DJ_ALBUM** to three absolute audio paths separated by semicolons and run **npm run test:album**. It uses a muted test window, exercises the real file input, checks all three decks and checks for master signal during a custom Auto DJ set.
+For a local playback check, set **DJ_ALBUM** to three absolute audio paths separated by semicolons and run **npm run test:album**. It uses a muted test window, exercises the real file input, checks all three decks and checks for master signal during a custom Auto DJ set. Set **DJ_BATCH** to **1** for the multi-file version. **npm run test:batch** checks cancellation, bad files, order and live playback protection with generated inputs.
 
 ## Headphones, MIDI and vinyl
 
