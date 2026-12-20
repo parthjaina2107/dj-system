@@ -1,4 +1,4 @@
-# DJ System 2.7.0
+# DJ System 2.8.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -16,6 +16,14 @@ The library sidebar searches online music and lists the tracks currently on the 
 The text request still builds repeating performances. Scheduled drops are available there because those sets use one tempo.
 
 Run `npm run test:queue` for the six-track playback check. Set `DJ_QUEUE=1` with `DJ_ALBUM` (three absolute audio paths separated by semicolons) for `npm run test:album` to exercise deck reuse with the first track added again.
+
+## Save and reopen a queue
+
+In **Assistant**, build a **Preview queue**, adjust the order, choose one of three **Saved queues** slots and click **Save preview**. These slots are separate from saved deck sets. Each stores local file references, order, cues, genre, BPM, key, length and blend settings. Keep the original audio files in place. The complete saved queue must fit within 512 MiB of decoded audio.
+
+Select a slot and click **Open queue** to restore a paused preview. Opening replaces queued files after confirmation and leaves the three decks unchanged. Use **Start queue** to play it. Clicking **Preview queue** again builds a new order from all inputs, including any loaded decks.
+
+If a file is missing, the current preview stays intact. Return the file to its original location and reopen the slot. If the saved plan is unreadable, the app tries the previous valid save.
 
 ## Load an album selection
 
