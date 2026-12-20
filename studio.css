@@ -502,6 +502,10 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #planner #plan-note, #drop-note { color:#9cffe6; }
 #queue-options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-radius:14px; background:#ffffff10; font-size:13px; }
 #queue-options select { color:white; background:#282350; border:1px solid #ffffff40; padding:6px; border-radius:8px; }
+#queue-tools:not([hidden]), #listening:not([hidden]) { display:flex; align-items:center; gap:8px; margin:10px 0; font-size:13px; color:#bcfff2; }
+#listening:not([hidden]) { position:sticky; bottom:0; background:#27224e; border:1px solid #9cffe688; padding:12px; border-radius:14px; box-shadow:0 4px 22px #10102a99; }
+#planner-body[inert] { opacity:.55; }
+#planner .listen { color:#bcfff2; background:#403c70; }
 #queue-preview { background:#7050ce; }
 #queue-files { max-width:235px; }
 #run-plan { width:100%; min-height:40px; }

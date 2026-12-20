@@ -546,6 +546,7 @@
     <input type="file" accept="audio/*" id="sets-relink" hidden>
   </dialog>
   <dialog id="planner" aria-labelledby="planner-title">
+    <div id="planner-body">
     <header><h2 id="planner-title">Set assistant</h2><button id="close-plan">Close</button></header>
     <p>Choose a duration, style and energy. Try “15 min Bollywood and EDM, high energy” or “2 min vocals A drums B bass C” with prepared stems.</p>
     <form id="plan-form">
@@ -562,9 +563,20 @@
       <label>Blend <select id="queue-blend"><option>4</option><option>8</option><option selected>16</option><option>32</option></select> beats</label>
       <button id="queue-preview">Preview queue</button>
     </div>
+    <div id="queue-tools" hidden>
+      <button id="suggest-order" title="Keep the first track and look for fewer short fades, key clashes and tempo changes">Smart order</button>
+      <button id="undo-order" disabled>Undo</button>
+      <span id="queue-score" role="status"></span>
+    </div>
+    <p id="listen-help" hidden>Listen plays one transition on the master output. It will be audible to your audience and included in recordings.</p>
     <div id="plan-output"></div>
     <p id="plan-note" role="status"></p>
     <button id="run-plan" disabled>Start performance</button>
+    </div>
+    <div id="listening" hidden>
+      <span id="listen-title" role="status"></span>
+      <button id="stop-listening">Stop listening</button>
+    </div>
   </dialog>
   <dialog id="gear-panel" aria-labelledby="gear-title">
     <header><h2 id="gear-title">Audio &amp; MIDI</h2><button id="gear-close">Done</button></header>

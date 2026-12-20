@@ -6,9 +6,64 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   const inputs = $("plan-inputs"), output = $("plan-output");
   const tags = new WeakMap();
   const extras = [];
+  const history = [];
+  let listening = false;
+  function remember() {
+    if (history.length>=30) history.shift();
+    history.push(order.slice());
+  }
+  function finishListening() {
+    listening = false;
+    $("planner-body").inert = false;
+    $("listening").hidden = true;
+  }
+  async function listen(index) {
+    if (listening || busy() || loading || !prepared?.queue) return;
+    if (decks.some(d=>d.voice)) {
+      note.textContent = "Pause the decks before listening to a transition.";
+      return;
+    }
+    const clip = auditionQueue(prepared,index);
+    listening = true;
+    $("planner-body").inert = true;
+    $("listening").hidden = false;
+    $("listen-title").textContent = clip.events.map(e=>e.track.title).join(" → ");
+    $("stop-listening").disabled = true;
+    try {
+      await play(clip);
+      $("stop-listening").disabled = false;
+      $("stop-listening").focus({preventScroll:true});
+    } catch (err) {
+      finishListening();
+      note.textContent = err.message;
+    }
+  }
+  $("stop-listening").onclick = stop;
+  dialog.oncancel = event => {
+    if (listening) { event.preventDefault(); $("stop-listening").click(); }
+  };
+  $("suggest-order").onclick = () => {
+    if (!prepared?.queue) return;
+    const result = suggestQueue(prepared,Number($("queue-length").value),Number($("queue-blend").value));
+    if (result===prepared) {
+      $("queue-score").textContent = "No better order found";
+      return;
+    }
+    remember();
+    order = result.events.map(e=>e.track);
+    preview();
+  };
+  $("undo-order").onclick = () => {
+    if (!history.length) return;
+    order = history.pop();
+    preview();
+  };
   let queueMode = false, order = [], prepared, loading = false;
   const duration = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   function invalidate() {
+    history.length = 0;
+    order = [];
+    $("listen-help").hidden = $("queue-tools").hidden = true;
     $("run-plan").textContent = "Start performance";
     prepared = null;
     output.replaceChildren();
@@ -73,6 +128,13 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         ? planQueue(list,Number($("queue-length").value),Number($("queue-blend").value))
         : PerformancePlan.timeline(command,list);
       const plan = build(order);
+      $("listen-help").hidden = $("queue-tools").hidden = !plan.queue;
+      if (plan.queue) {
+        const synced = plan.events.filter(e=>e.mix?.sync).length;
+        $("queue-score").textContent = synced + "/" + (order.length-1) + " beat synced · " +
+          plan.events.filter(e=>e.mix?.clash).length + " key clashes";
+        $("undo-order").disabled = !history.length;
+      }
       $("run-plan").textContent = queueMode ? "Start queue" : "Start performance";
       for (const [i,t] of order.entries()) {
         const row = document.createElement("div");
@@ -83,7 +145,16 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         if (plan.queue && e.mix) label.textContent += e.mix.sync ? " · Beat sync" : " · Short fade";
         label.title = label.textContent;
         row.append(label);
+        if (plan.queue && i) {
+          const audition = button("Listen","Hear the transition into " + t.title + " on master output",()=>listen(i));
+          audition.className = "listen";
+          audition.setAttribute("aria-label",audition.title);
+          row.append(audition);
+          label.textContent += " · " + e.mix.overlap.toFixed(1) + "s";
+          label.title = label.textContent;
+        }
         const move = delta => {
+          if (plan.queue) remember();
           const j = i+delta;
           [order[i],order[j]] = [order[j],order[i]];
           preview();
@@ -94,6 +165,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
           const remaining = order.filter(x=>x!==t);
           try { build(remaining); }
           catch (err) { note.textContent = err.message; return; }
+          if (plan.queue) remember();
           order = remaining;
           preview();
         }));
@@ -120,6 +192,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   $("close-plan").onclick = () => dialog.close();
   $("queue-preview").onclick = () => {
     if (loading) { note.textContent = "Wait for queued files to finish loading."; return; }
+    invalidate();
     queueMode = true;
     order = sources();
     preview();
@@ -201,6 +274,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   $("cancel-drop").onclick = () => drop(null);
   return {
     tick(set,now) {
+      if (set.performance.audition) return;
       const elapsed = Math.max(0,now-set.origin);
       const {events,duration:total,layered} = set.performance;
       const index = events.findLastIndex(e=>e.start<=elapsed);
@@ -215,7 +289,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         set.drop = null;
       }
     },
-    end() {
+    end(plan) {
+      if (plan.audition) { finishListening(); return; }
       $("drop-form").hidden = false;
       $("live-plan").hidden = true;
       $("cancel-drop").hidden = true;

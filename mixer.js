@@ -1311,7 +1311,7 @@
     if (set.performance) {
       audio.dropGain.gain.cancelAndHoldAtTime(now);
       audio.dropGain.gain.setTargetAtTime(1, now, 0.006);
-      assistant.end();
+      assistant.end(set.performance);
       refreshPhrases();
     }
     if (set.plan?.relay || set.plan?.routes) showRelayMessage(status.textContent);

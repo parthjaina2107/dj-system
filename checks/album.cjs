@@ -57,6 +57,10 @@ app.whenReady().then(async()=>{
     await js("choose('#queue-length','10');$('#queue-preview').click()");
     assert.equal(await js("document.querySelectorAll('#plan-output > div').length"),4);
     console.log(await js("$('#plan-note').textContent"));
+    await js("$('#suggest-order').click();$('#plan-output .listen').click()");
+    await wait("!$('#listening').hidden && !$('#stop-listening').disabled");
+    await wait("$('#listening').hidden && !$('#run-plan').disabled");
+    console.log("Transition audition completed");
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));
