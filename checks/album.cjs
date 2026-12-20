@@ -117,6 +117,9 @@ app.whenReady().then(async()=>{
     assert.ok(await js("$('#live-plan').hidden"));
     console.log("Offline 16-bit stereo WAV, peak",peak,"markers",markers);
     await js("$('#dismiss-render').click()");
+    assert.equal(await js("$('#live-plays').value"),"1");
+    await js(`$("#live-plays").value="2";$("#live-plays").dispatchEvent(new Event("change"))`);
+    assert.equal(await js("$('#export-plays').value"),"2");
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));
@@ -127,7 +130,10 @@ app.whenReady().then(async()=>{
     },100);
     $("${queue ? "#run-plan" : "#auto-dj"}").click()`);
   await wait("$('#auto-dj').getAttribute('aria-pressed')==='true'");
-  if (queue) await wait("$('#plan-clock').textContent.includes('4/4')",45000);
+  if (queue) {
+    await wait("$('#plan-clock').textContent.includes('Pass 2/2')",45000);
+    await wait("$('#plan-clock').textContent.includes('8/8')",45000);
+  }
   await wait("$('#status').textContent.includes('finished')",40000);
   const stats=await js("clearInterval(watch);({decks:live.size,peaks,paused:![...document.querySelectorAll('.deck')].some(d=>d.dataset.playing==='true')})");
   console.log(stats);

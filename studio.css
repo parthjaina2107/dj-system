@@ -506,7 +506,9 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #render-panel:not([hidden]) { position:sticky; bottom:0; padding:16px; border-radius:16px; background:#292458; border:1px solid #9cffe688; font-size:14px; overflow-wrap:anywhere; }
 #render-progress { display:block; width:100%; margin:12px 0; accent-color:#9cffe6; }
 #export-wav { background:#6950ce; }
-#queue-export select, #queue-library select, #queue-options select { color:white; background:#282350; border:1px solid #ffffff40; padding:6px; border-radius:8px; }
+#live-options:not([hidden]) { display:flex; align-items:center; gap:10px; margin-top:12px; padding:0 12px; border-radius:14px; background:#ffffff10; color:#bcfff2; font-size:13px; }
+#listen-return { background:#403c70; color:#bcfff2; }
+#live-options select, #queue-export select, #queue-library select, #queue-options select { color:white; background:#282350; border:1px solid #ffffff40; padding:6px; border-radius:8px; }
 #queue-repair { border:1px solid #b7adff66; background:#15173577; padding:0 14px 14px; border-radius:16px; font-size:13px; }
 #queue-repair input { max-width:245px; }
 #repair-list > div { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #ffffff20; }

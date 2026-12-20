@@ -24,7 +24,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
       note.textContent = "Pause the decks before listening to a transition.";
       return;
     }
-    const clip = auditionQueue(prepared,index);
+    const clip = auditionQueue(livePlan,index);
     listening = true;
     $("planner-body").inert = true;
     $("listening").hidden = false;
@@ -60,9 +60,29 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     order = history.pop();
     preview();
   };
-  let queueMode = false, order = [], prepared, loading = false;
+  let queueMode = false, order = [], prepared, livePlan, loading = false;
   const duration = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
+  function updateLive() {
+    if (!prepared?.queue) return;
+    const plays = Number($("live-plays").value);
+    livePlan = queueForPlays(prepared,plays,Number($("queue-length").value),Number($("queue-blend").value));
+    const back = livePlan.events[order.length];
+    $("live-options").hidden = false;
+    $("listen-return").hidden = !back;
+    const detail = $("return-detail");
+    detail.textContent = back ? "Return · " + (back.mix.sync ? "Beat sync" : "Short fade") +
+      " · " + back.mix.overlap.toFixed(1) + "s" : "Stop after the last track";
+    detail.title = back ? order.at(-1).title + " → " + order[0].title : "";
+    note.textContent = duration(livePlan.duration) + " · " + livePlan.events.length + " tracks · " +
+      (plays===1 ? "Play once" : plays + " live plays");
+    $("run-plan").textContent = plays===1 ? "Start queue" : "Start queue ×" + plays;
+  }
+  $("live-plays").onchange = updateLive;
+  $("listen-return").onclick = ()=>listen(order.length);
   function invalidate() {
+    livePlan = null;
+    $("live-plays").value = "1";
+    $("live-options").hidden = true;
     exporter.update(null);
     $("save-queue").disabled = true;
     $("queue-message").textContent = "";
@@ -123,6 +143,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     invalidate();
   }
   function preview() {
+    livePlan = null;
+    $("live-options").hidden = true;
     exporter.update(null);
     $("save-queue").disabled = true;
     $("queue-message").textContent = "";
@@ -180,11 +202,11 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         output.append(row);
       }
       const loose = order.some(t => !t.bpm || Math.abs(plan.bpm/t.bpm-1)>0.25);
-      note.textContent = queueMode ? duration(plan.duration) + " · " + order.length + " tracks · Play once"
-        : duration(plan.duration) + " · " + plan.bpm + " BPM · " + command.energy +
+      if (!queueMode) note.textContent = duration(plan.duration) + " · " + plan.bpm + " BPM · " + command.energy +
         (plan.layered ? " · Layered stems" : " · " + plan.events.length + " sections · Order repeats") +
         (loose ? " · Some tracks will run at original speed without beat sync." : "");
       prepared = plan;
+      updateLive();
       exporter.update(plan);
       $("save-queue").disabled = !plan.queue;
       $("run-plan").disabled = false;
@@ -408,7 +430,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   };
   $("run-plan").onclick = async () => {
     if (!prepared || busy() || loading) return;
-    const plan = prepared;
+    const plan = livePlan || prepared;
     $("run-plan").disabled = true;
     try {
       await play(plan);
@@ -434,7 +456,9 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
       const {events,duration:total,layered} = set.performance;
       const index = events.findLastIndex(e=>e.start<=elapsed);
       const current = events[index];
-      const label = (layered ? "Stem layers" : (index+1) + "/" + events.length + " · " + current.track.title) +
+      const {plays,tracksPerPlay} = set.performance;
+      const pass = plays ? "Pass " + (1+Math.floor(index/tracksPerPlay)) + "/" + plays + " · " : "";
+      const label = pass + (layered ? "Stem layers" : (index+1) + "/" + events.length + " · " + current.track.title) +
         " · " + duration(elapsed) + " / " + duration(total) +
         (set.performance.queue && events[index+1] ? " · Next " + events[index+1].track.title : "");
       if ($("plan-clock").textContent !== label) $("plan-clock").textContent = label;

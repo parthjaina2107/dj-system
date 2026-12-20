@@ -92,13 +92,28 @@ async function test(full,queue) {
     if (!restored() || starts!==6 || $("#decks").inert) throw Error("Incomplete queue "+starts);
     $("#assistant").click();
     $("#queue-preview").click();
+    if ($("#live-plays").value!=="1" || !$("#listen-return").hidden) throw Error("Unexpected repeat");
+    $("#live-plays").value="2";
+    $("#live-plays").dispatchEvent(new Event("change"));
+    for(let i=0;i<4;i++) $("#plan-output button[title='Exclude from sequence']").click();
+    if ($("#listen-return").hidden || !$("#plan-note").textContent.includes("4 tracks") || starts!==6)
+      throw Error("Repeat preview changed playback or lost edits");
+    $("#listen-return").click();
+    await wait(()=>!$("#listening").hidden && !$("#stop-listening").disabled);
+    if (starts!==8 || !$("#listen-title").textContent.includes("extra3.wav")) throw Error("Wrong return audition");
+    $("#stop-listening").click();
+    await wait(()=>$("#listening").hidden);
     $("#run-plan").click();
-    await wait(()=>!$("#live-plan").hidden);
+    await wait(()=>$("#plan-clock").textContent.includes("Pass 2/2"),9000);
+    if (!$("#plan-clock").textContent.includes("3/4") || starts!==12) throw Error("Repeat boundary missed");
     $("#stop-plan").click();
     await new Promise(resolve=>setTimeout(resolve,400));
     meter.getFloatTimeDomainData(data);
     if (!restored() || !$("#live-plan").hidden || Math.max(...data)>0.0001) throw Error("Queue stop failed");
-    return "Six tracks, rotation, signal, completion, restart and stop passed";
+    $("#assistant").click();
+    $("#queue-preview").click();
+    if ($("#live-plays").value!=="1" || !$("#listen-return").hidden) throw Error("Repeat leaked into new preview");
+    return "Rotation, signal, completion, return audition, second pass, stop and reset passed";
   }
   function preview(text) {
     $("#request").value=text;
