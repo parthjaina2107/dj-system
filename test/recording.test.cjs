@@ -38,3 +38,25 @@ test("keep complete stereo blocks playable when a partial write fills disk", asy
   assert.equal(data.readUInt32LE(40), 8);
   assert.equal(data.readInt16LE(46), -32767);
 });
+
+test("queue WAV export validates length, separates live capture and publishes markers",async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),"render-"));
+  t.after(()=>fs.rm(folder,{recursive:true}));
+  const render=require("../recording.cjs").queueWriter(folder);
+  const plan={frames:44100,bits:16,marks:[22050]};
+  await assert.rejects(render("start",{...plan,marks:[44100]}));
+  await render("start",plan);
+  await render("pcm",new Int16Array(200));
+  await assert.rejects(render("finish"));
+  await render("cancel");
+  assert.deepEqual(await fs.readdir(folder),[]);
+  await render("start",plan);
+  await assert.rejects(render("pcm",new Int16Array(88202)));
+  await render("pcm",new Int16Array(88200).fill(1234));
+  const name=await render("finish");
+  const wav=await fs.readFile(path.join(folder,name));
+  assert.equal(wav.length,176444);
+  assert.equal(wav.readInt16LE(44),1234);
+  assert.equal(await fs.readFile(path.join(folder,name.slice(0,-4)+".txt"),"utf8"),"0.500000\t0.500000\tMark 1\n");
+  assert.equal((await fs.readdir(folder)).length,2);
+});

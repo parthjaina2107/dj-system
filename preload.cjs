@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("musicSources", {
   localRef: file => ipcRenderer.invoke("sets:action", "local", webUtils.getPathForFile(file)),
   sets: (action, arg, state) => action === "local" ? null : ipcRenderer.invoke("sets:action", action, arg, state),
   takes: (action, data) => ipcRenderer.invoke("mix:takes", action, data),
+  renderQueue: (action, data) => ipcRenderer.invoke("mix:render", action, data),
   record: (action, data) => ipcRenderer.invoke("mix:record", action, data),
   backing: (channels, sampleRate) => ipcRenderer.invoke("stems:backing", channels, sampleRate),
   separate: (channels, sampleRate, quality) => ipcRenderer.invoke("stems:backing", channels, sampleRate, true, quality),
