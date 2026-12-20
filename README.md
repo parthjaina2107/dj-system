@@ -1,4 +1,4 @@
-# DJ System 2.8.0
+# DJ System 2.9.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -23,7 +23,18 @@ In **Assistant**, build a **Preview queue**, adjust the order, choose one of thr
 
 Select a slot and click **Open queue** to restore a paused preview. Opening replaces queued files after confirmation and leaves the three decks unchanged. Use **Start queue** to play it. Clicking **Preview queue** again builds a new order from all inputs, including any loaded decks.
 
-If a file is missing, the current preview stays intact. Return the file to its original location and reopen the slot. If the saved plan is unreadable, the app tries the previous valid save.
+If the saved plan is unreadable, the app tries the previous valid save.
+
+### Reconnect missing or changed songs
+
+Queues saved in v2.9 include a local SHA-256 fingerprint of each file. If **Open queue** detects missing or changed files, it keeps your current preview intact.
+
+1. Under **Reconnect songs**, choose **Find exact matches** and select one or more files in any order. Renamed files work. A changed recording, re-encode or even an edit to embedded tags changes the fingerprint, so use the original file. A single match covers every use of that file.
+2. For older slots without fingerprints, choose a file manually for each missing song. Check the audio with **Listen** before saving. **Undo** removes one match and **Cancel** discards all pending matches.
+3. Click **Open repaired preview**. The app checks that all audio decodes and the saved cues still fit before replacing your preview. Playback stays paused.
+4. Choose **Save preview** and confirm to keep the new locations. The original slot stays unchanged until you save.
+
+To test batch matching with local MP3s, set `DJ_REPAIR=1` alongside `DJ_QUEUE=1` and `DJ_ALBUM` when running `npm run test:album`. The check simulates missing files in a temporary profile and selects the original files in reverse order.
 
 ## Load an album selection
 
