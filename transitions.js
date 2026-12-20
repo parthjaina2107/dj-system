@@ -131,4 +131,54 @@ function planQueue(sources, limit=0, blendBeats=16) {
   return {queue:true,bpm:items[0].bpm,duration:items.at(-1).end,events};
 }
 
-if (typeof module!=="undefined") module.exports={planQueue,planSequence,pickEntry,sectionStats};
+// Compare the proposed order against the actual timed plan, including grid alignment.
+function suggestQueue(plan,limit,blend) {
+  const {tempoRatio,keysClash}=typeof module!=="undefined" ? require("./mashup.js") : window;
+  const remaining=plan.events.map(e=>e.track);
+  const ordered=[remaining.shift()];
+  let tempo=ordered[0].bpm;
+  const key=t=>t.key || t.audio.analysis?.key;
+  while (remaining.length) {
+    const last=ordered.at(-1);
+    let best=Infinity, index=0, nextTempo;
+    remaining.forEach((t,i)=>{
+      const known=tempo && t.bpm && !last.uncertain && !t.uncertain;
+      const ratio=known ? tempoRatio(tempo,t.bpm) : 1;
+      const sync=known && ratio>=0.92 && ratio<=1.08;
+      const harmony=key(last) && key(t) ? Number(keysClash(key(last),key(t))) : 0.5;
+      const cost=(sync ? 0 : 2)+harmony+Math.abs(1-ratio);
+      if (cost<best) {
+        best=cost;
+        index=i;
+        nextTempo=sync ? tempo : t.bpm;
+      }
+    });
+    ordered.push(remaining.splice(index,1)[0]);
+    tempo=nextTempo;
+  }
+  const candidate=planQueue(ordered,limit,blend);
+  function score(p) {
+    const fades=p.events.filter(e=>e.mix && !e.mix.sync).length;
+    const clashes=p.events.filter(e=>e.mix?.clash).length;
+    const shift=p.events.reduce((n,e)=>n+Math.abs(1-e.rate),0);
+    return [fades,clashes,shift];
+  }
+  const old=score(plan), next=score(candidate);
+  for (let i=0;i<old.length;i++) if (old[i]!==next[i]) return next[i]<old[i] ? candidate : plan;
+  return plan;
+}
+
+// Retain the original lanes, automation and source-time offsets for just one blend.
+function auditionQueue(plan,index) {
+  const a=plan.events[index-1], b=plan.events[index];
+  if (!plan.queue || !a || !b?.mix) throw Error("Select a queue transition.");
+  const from=Math.max(a.start+(a.mix?.overlap || 0),b.start-3);
+  const to=Math.min(b.end-(b.nextMix?.overlap || 0),a.end+3);
+  return {queue:true,audition:true,bpm:a.bpm,duration:to-from,events:[
+    {...a,start:0,end:a.end-from,length:a.end-from,mix:null,
+      offset:a.offset+(from-a.start)*a.rate},
+    {...b,start:b.start-from,end:to-from,length:to-b.start,nextMix:null}
+  ]};
+}
+
+if (typeof module!=="undefined") module.exports={suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};

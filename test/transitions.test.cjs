@@ -1,7 +1,7 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {planQueue,planSequence}=require("../transitions.js");
+const {suggestQueue,auditionQueue,planQueue,planSequence}=require("../transitions.js");
 function track(letter,bpm=120,quiet=0,level=0.1) {
   const frames=Array.from({length:1200},(_,i)=>({
     level:i<quiet*20 ? 0 : level, attack:i%10 ? 0 : 0.1, bass:level*0.7, body:level*0.6
@@ -75,4 +75,39 @@ test("queue respects cues, caps excerpts and avoids uncertain beat matching",()=
   assert.throws(()=>planQueue(songs.slice(0,1)),/two tracks/);
   assert.throws(()=>planQueue([...songs,{...songs[0],cued:true,offset:59.8}]),/one second/);
   assert.throws(()=>planQueue([...songs,{...songs[0],bpm:-1}]),/BPM/);
+});
+
+test("smart ordering keeps opener and duplicates, improves sync and leaves ties alone",()=>{
+  const slow={...songs[1],bpm:95};
+  const plan=planQueue([songs[0],slow,songs[2],slow]);
+  const result=suggestQueue(plan);
+  assert.deepEqual(result.events.map(e=>e.track),[songs[0],songs[2],slow,slow]);
+  assert.equal(result.events.filter(e=>e.mix?.sync).length,2);
+  assert.equal(plan.events[1].track,slow);
+  assert.equal(suggestQueue(result),result);
+  const uncertain=planQueue(songs.map(t=>({...t,uncertain:true})));
+  assert.equal(suggestQueue(uncertain),uncertain);
+});
+test("smart ordering breaks tempo ties by key compatibility",()=>{
+  const p=planQueue([0,2,7].map((root,i)=>({...songs[i],key:{root,minor:false}})));
+  assert.deepEqual(suggestQueue(p).events.map(e=>e.key.root),[0,7,2]);
+});
+test("audition retains the exact handoff across deck C to A at adjusted speed",()=>{
+  const p=planQueue(songs.map((t,i)=>({...t,bpm:i===2 ? 125 : 120})),30);
+  const clip=auditionQueue(p,3);
+  const [a,b]=clip.events, prev=p.events[2];
+  assert.deepEqual([a.lane,b.lane],[2,0]);
+  assert.equal(a.mix,null);
+  assert.equal(b.nextMix,null);
+  assert.equal(a.nextMix,b.mix);
+  assert.ok(Math.abs(a.end-b.start-b.mix.overlap)<1e-8);
+  assert.ok(Math.abs(a.offset+a.length*a.rate-prev.offset-prev.length*prev.rate)<1e-8);
+  assert.ok(clip.duration<=b.mix.overlap+6.00001);
+  assert.throws(()=>auditionQueue(p,0));
+});
+test("short auditions stay between adjacent overlaps",()=>{
+  const p=planQueue(songs.map(t=>({...t,duration:1})));
+  const [a,b]=auditionQueue(p,2).events;
+  assert.ok(a.offset>=0.33 && a.length<0.68 && b.length<0.68);
+  assert.ok(b.start>0 && b.end>a.end);
 });
