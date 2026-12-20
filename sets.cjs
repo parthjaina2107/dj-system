@@ -11,7 +11,9 @@ function setStore(folder) {
   const register = source => {
     if (!source) return null;
     const key = source.filename || source.url;
-    if (locations.has(key)) return locations.get(key);
+    const existing = locations.get(key);
+    const current = refs.get(existing);
+    if (current && (current.filename || current.url)===key) return existing;
     const id = randomUUID();
     locations.set(key,id);
     refs.set(id, source);

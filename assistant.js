@@ -243,7 +243,73 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   const api = (...args)=>window.musicSources.sets(...args);
   const slot = ()=>Number($("queue-slot").value);
   library.hidden = !window.musicSources?.sets;
-  $("queue-slot").onchange = ()=>{ message.textContent = ""; };
+  let repair;
+  function clearRepair() {
+    repair = null;
+    $("queue-repair").hidden = true;
+    $("repair-list").replaceChildren();
+    message.textContent = "";
+  }
+  $("queue-slot").onchange = clearRepair;
+  $("cancel-repair").onclick = clearRepair;
+  dialog.addEventListener("close",clearRepair);
+  function showRepair() {
+    const {saved,matches} = repair;
+    $("queue-repair").hidden = false;
+    $("match-batch").hidden = !saved.issues.some(i=>i.expected);
+    const list = $("repair-list");
+    list.replaceChildren();
+    for (const issue of saved.issues) {
+      const entries = saved.tracks.filter(t=>t.ref===issue.ref);
+      const row = document.createElement("div");
+      const label = document.createElement("span");
+      const match = matches.get(issue.ref);
+      const title = entries[0].title + (entries.length>1 ? " ×" + entries.length : "");
+      label.textContent = title + " · " + (match ? (issue.expected ? "Verified " : "Manual ") + match.name :
+        issue.changed ? "File changed" : "Missing");
+      label.title = label.textContent;
+      row.append(label);
+      if (match) {
+        label.className = "matched";
+        row.append(button("Undo","Remove match",()=>{ matches.delete(issue.ref); showRepair(); }));
+      } else if (!issue.expected) {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = "audio/*";
+        picker.setAttribute("aria-label","Manually match " + title);
+        picker.onchange = ()=>matchFiles(picker,issue);
+        row.append(picker);
+      }
+      list.append(row);
+    }
+    $("apply-repair").disabled = matches.size!==saved.issues.length;
+    message.textContent = "Check missing files or changed songs · " + matches.size + "/" + saved.issues.length + " matched" +
+      (saved.issues.some(i=>!i.expected) ? " · Older queue. Check manual matches by listening before saving." : "");
+  }
+  function matchFiles(input,manual) {
+    const files = [...input.files];
+    input.value = "";
+    return accessQueue(async ()=>{
+      const {saved,matches} = repair;
+      let skipped = 0;
+      for (const file of files) {
+        message.textContent = "Checking " + file.name;
+        const ref = await window.musicSources.localRef(file);
+        const digest = await api("fingerprint",ref);
+        const targets = manual ? [manual] : saved.issues.filter(i=>i.expected===digest && !matches.has(i.ref));
+        if (!digest || !targets.length) { skipped++; continue; }
+        for (const t of targets) matches.set(t.ref,{ref,name:file.name,digest});
+      }
+      showRepair();
+      if (skipped) message.textContent += " · " + skipped + " unmatched or unreadable";
+    });
+  }
+  $("match-files").onchange = event=>matchFiles(event.target);
+  $("apply-repair").onclick = ()=>accessQueue(async id=>{
+    const {saved,matches} = repair;
+    if (matches.size!==saved.issues.length) return;
+    await loadPreview(id,saved,matches);
+  });
   async function accessQueue(action) {
     if (loading || listening || busy()) return;
     loading = true;
@@ -265,22 +331,39 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     if (await api("hasQueue",id) && !confirm("Replace saved queue in slot " + id + "?")) return;
     const ok = await api("saveQueue",id,{tracks,limit:Number($("queue-length").value),blend:Number($("queue-blend").value)});
     if (!ok) throw Error("Could not save queue. Check files and disk space.");
+    clearRepair();
     message.textContent = "Saved " + tracks.length + " tracks in slot " + id + ". Keep the original files in place.";
   });
   $("open-queue").onclick = ()=>accessQueue(async id=>{
+    clearRepair();
+    message.textContent = "Checking saved songs…";
     const saved = await api("openQueue",id);
     if (!saved) throw Error("Slot " + id + " is empty or unreadable.");
-    const available = await api("available",saved.tracks.map(t=>t.ref));
-    const missing = saved.tracks.filter((_,i)=>!available?.[i]);
-    if (missing.length) throw Error("Restore missing files to their original locations: " + missing.map(t=>t.title).join(", "));
+    if (saved.issues.length) {
+      repair = {saved,matches:new Map()};
+      showRepair();
+      return;
+    }
+    await loadPreview(id,saved);
+  });
+  async function loadPreview(id,saved,matches) {
     if ((extras.length || prepared) && !confirm("Replace the current preview and queued files? Decks will stay unchanged.")) return;
     const loaded = [];
     for (const t of saved.tracks) {
       message.textContent = "Opening " + t.title;
-      const bytes = await api("audio",t.ref);
+      const match = matches?.get(t.ref);
+      const ref = match?.ref ?? t.ref;
+      const bytes = await api("audio",ref);
       if (!bytes) throw Error("Cannot open " + t.title);
-      const source = await prepareAudio(bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),t.title,t.ref,loaded);
-      loaded.push({...source,...t,duration:source.audio.buffer.duration});
+      const expected = match?.digest ?? saved.fingerprints?.[t.ref];
+      if (expected) {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+        if (Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("")!==expected)
+          throw Error("File changed. Reopen the slot and check " + t.title);
+      }
+      const buffer = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+      const source = await prepareAudio(buffer,t.title,ref,loaded);
+      loaded.push({...source,...t,ref,duration:source.audio.buffer.duration});
     }
     // Validate the entire plan before replacing the current preview or file list.
     planQueue(loaded,saved.limit,saved.blend);
@@ -291,9 +374,11 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     queueMode = true;
     order = sources().filter(t=>!t.letter);
     preview();
+    clearRepair();
     message.textContent = (saved.recovered ? "Recovered backup" : "Opened slot " + id) +
-      " · " + loaded.length + " tracks · Paused. Preview queue resets to all inputs.";
-  });
+      " · " + loaded.length + " tracks · Paused. " +
+      (matches ? "Save preview to keep the new file locations." : "Preview queue resets to all inputs.");
+  }
   $("queue-files").onchange = async event => {
     const files = [...event.target.files];
     event.target.value = "";

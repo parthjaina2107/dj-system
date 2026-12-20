@@ -103,3 +103,20 @@ test("saved queues identify renamed files, duplicate uses and same-size replacem
   await fs.unlink(file);
   assert.deepEqual((await fresh.openQueue(1)).issues,[{ref,expected:undefined,changed:false}]);
 });
+
+test("registering a selected song ignores a stale path mapping after opening a slot",async t=>{
+  const dir=await fs.mkdtemp(path.join(require("node:os").tmpdir(),"queue-map-"));
+  t.after(()=>fs.rm(dir,{recursive:true}));
+  const source={kind:"file",filename:path.join(dir,"song.wav")};
+  await fs.writeFile(source.filename,"audio");
+  const store=setStore(dir);
+  const ref=store.register(source);
+  const track={ref,title:"Test",offset:0};
+  await store.saveQueue(1,{limit:0,blend:8,tracks:[track,track]});
+  const slot=path.join(dir,"queue-1.json");
+  const stale=JSON.parse(await fs.readFile(slot,"utf8"));
+  stale.sources[0][1].filename=path.join(dir,"stale.wav");
+  await fs.writeFile(slot,JSON.stringify(stale));
+  const saved=await store.openQueue(1);
+  assert.equal(await store.fingerprint(store.register(source)),saved.issues[0].expected);
+});

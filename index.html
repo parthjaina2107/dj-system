@@ -569,6 +569,13 @@
       <button id="open-queue">Open queue</button>
     </div>
     <div id="queue-message" role="status"></div>
+    <section id="queue-repair" hidden aria-label="Reconnect songs">
+      <header><strong>Reconnect songs</strong><button id="cancel-repair">Cancel</button></header>
+      <label id="match-batch">Find exact matches <input type="file" id="match-files" accept="audio/*" multiple></label>
+      <div id="repair-list"></div>
+      <p>Review the matches, then open the preview. Save preview updates the slot.</p>
+      <button id="apply-repair" disabled>Open repaired preview</button>
+    </section>
     <div id="queue-tools" hidden>
       <button id="suggest-order" title="Keep the first track and look for fewer short fades, key clashes and tempo changes">Smart order</button>
       <button id="undo-order" disabled>Undo</button>

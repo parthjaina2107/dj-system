@@ -81,7 +81,9 @@ app.whenReady().then(async () => {
     $("#stop-plan").click();
     await wait(()=>$("#live-plan").hidden);
   })()`);
-  fs.unlinkSync(writer.filename);
+  const moved=path.join(dir,"renamed.wav"), wrong=path.join(dir,"wrong.wav");
+  fs.renameSync(writer.filename,moved);
+  fs.writeFileSync(wrong,"wrong audio");
   await js(`(async()=>{
     $("#assistant").click();
     $("#queue-preview").click();
@@ -90,6 +92,46 @@ app.whenReady().then(async () => {
     if($("#run-plan").disabled || document.querySelectorAll("#plan-output > div").length!==2)
       throw Error("Missing files destroyed current queue");
   })()`);
+  async function selectFiles(selector,files) {
+    web.debugger.attach("1.3");
+    const {root}=await cmd("getDocument");
+    const {nodeId}=await cmd("querySelector",{nodeId:root.nodeId,selector});
+    await cmd("setFileInputFiles",{nodeId,files});
+    web.debugger.detach();
+    await js('wait(()=>!$("#planner-body").inert)');
+  }
+  await selectFiles("#match-files",[wrong]);
+  await js(`if(!$("#apply-repair").disabled || !$("#queue-message").textContent.includes("unmatched"))
+    throw Error("Accepted a different recording");`);
+  await selectFiles("#match-files",[wrong,moved]);
+  await js(`if($("#apply-repair").disabled || !$("#repair-list").textContent.includes("Verified renamed.wav"))
+    throw Error("Did not find match");
+    $("#repair-list button").click();
+    if(!$("#apply-repair").disabled) throw Error("Undo failed");
+    $("#cancel-repair").click();
+    if(!$("#queue-repair").hidden || $("#run-plan").disabled) throw Error("Cancel lost queue");
+    $("#open-queue").click();wait(()=>!$("#queue-repair").hidden)`);
+  await selectFiles("#match-files",[moved]);
+  await js(`window.confirm=()=>true;
+    $("#apply-repair").click();wait(()=>!$("#planner-body").inert)`);
+  if(!(await setStore(path.join(dir,"sets")).openQueue(1)).issues.length) throw Error("Implicit overwrite");
+  await js(`if(!$("#queue-repair").hidden || $("#run-plan").disabled ||
+      !$("#queue-message").textContent.includes("new file locations") || !$("#live-plan").hidden)
+      throw Error($("#queue-message").textContent);
+    $("#save-queue").click();wait(()=>$("#queue-message").textContent.includes("Saved 2"))`);
+  const fixed=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(fixed.issues.length || fixed.tracks[1].offset!==1 || fixed.tracks[0].ref!==fixed.tracks[1].ref)
+    throw Error("Repair failed to preserve duplicate cues");
+  const slot=path.join(dir,"sets","queue-1.json");
+  const old=JSON.parse(fs.readFileSync(slot,"utf8"));
+  delete old.fingerprints;
+  fs.writeFileSync(slot,JSON.stringify(old));
+  fs.renameSync(moved,writer.filename);
+  await js(`$("#open-queue").click();wait(()=>!!$("#repair-list input"))`);
+  await selectFiles("#repair-list input",[writer.filename]);
+  await js(`if(!$("#repair-list").textContent.includes("Manual")) throw Error("Legacy match missing");
+    $("#apply-repair").click();wait(()=>$("#queue-message").textContent.includes("new file locations"))`);
+  console.log("Verified rename, wrong file, undo, cancel, explicit save, duplicate cues and legacy repair");
   console.log("Queue saved, reopened paused, started, stopped and retained on missing file");
   console.log("Cold session opened paused with real audio through the sandboxed preload");
   app.exit(0);

@@ -67,9 +67,27 @@ app.whenReady().then(async()=>{
     await js("$('#save-queue').click()");
     await wait("!$('#planner-body').inert");
     assert.match(await js("$('#queue-message').textContent"),/Saved 4/);
+    const repair=process.env.DJ_REPAIR==="1";
+    if (repair) {
+      // Simulate stale locations in the temporary test profile only.
+      const slot=path.join(app.getPath("userData"),"sets","queue-1.json");
+      const state=JSON.parse(fs.readFileSync(slot,"utf8"));
+      for (const [id,source] of state.sources) source.filename=path.join(app.getPath("userData"),id+".mp3");
+      fs.writeFileSync(slot,JSON.stringify(state));
+    }
     await win.loadFile(path.resolve("index.html"));
     await js("window.$=s=>document.querySelector(s);$('#assistant').click();$('#open-queue').click()");
     await wait("!$('#planner-body').inert");
+    if (repair) {
+      const doc=await cmd("getDocument");
+      const input=await cmd("querySelector",{nodeId:doc.root.nodeId,selector:"#match-files"});
+      await cmd("setFileInputFiles",{nodeId:input.nodeId,files:[...files].reverse()});
+      await wait("!$('#apply-repair').disabled && !$('#planner-body').inert");
+      assert.equal(await js("document.querySelectorAll('#repair-list .matched').length"),3);
+      await js("$('#apply-repair').click()");
+      await wait("!$('#planner-body').inert");
+      console.log("Batch matched three files in reverse order");
+    }
     assert.match(await js("$('#queue-message').textContent"),/Opened slot/);
     assert.deepEqual(await js(labels),original);
     console.log("Four MP3 queue entries restored with matching transitions");
