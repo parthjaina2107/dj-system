@@ -1,4 +1,4 @@
-# DJ System 3.0.0
+# DJ System 3.1.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -19,11 +19,11 @@ Run `npm run test:queue` for the six-track playback check. Set `DJ_QUEUE=1` with
 
 ## Export a queue to WAV
 
-Open **Assistant** and build or reopen a play-once queue. Choose **16-bit** or **24-bit** under **Offline WAV**, then click **Export mix**. The app writes a 44.1 kHz stereo WAV to **Music → DJ System** without starting playback. **Show file** reveals the WAV. Open **Recordings** to reuse it. The matching text file marks each incoming song's start.
+Open **Assistant** and build or reopen a play-once queue. Choose **16-bit** or **24-bit** under **Offline WAV**. Set **Queue plays** from 1 to 8 to repeat the order in the exported file. Each repeat blends the last song into the opener. Check the combined duration, track count and estimated file size, then click **Export mix**. Live playback still runs once. Editing or reopening the preview resets the export count to one. The app writes a 44.1 kHz stereo WAV to **Music → DJ System** without starting playback. **Show file** reveals the WAV. Open **Recordings** to reuse it. The matching text file marks each incoming song's start.
 
 The export follows the preview's track order, cues, speed adjustments, level trims, fades and bass swaps. It reduces the overall level when necessary to keep sample peaks at or below 97% of full scale. It uses neutral channel settings and excludes live mixer changes, the master compressor, effects and sampler. Use live recording to capture those.
 
-Offline rendering supports up to 15 minutes per queue and uses up to about 303 MiB for the output buffer in addition to the loaded songs. Shorten the excerpts for longer queues. Cancel before finalization to discard a render. Run `npm run test:export` to verify the 15-minute limit and marker count with synthetic audio.
+Exports can run up to 60 minutes. The app checks peaks across the entire mix, then renders the WAV in overlapping sections of about 30 seconds. The queue's existing decoded audio limit still applies. For a full hour in 24-bit, allow about 1.8 GiB of free disk space for the temporary and final files. Cancel before finalization to discard a render. Run `npm run test:export` to verify the hour-long output, transitions, cancellation and marker count with synthetic audio.
 
 ## Save and reopen a queue
 
