@@ -84,6 +84,10 @@ app.whenReady().then(async () => {
     if(!$("#render-status").textContent.includes("cancelled")) throw Error("Cancel failed");
     $("#dismiss-render").click();
     $("#export-bits").value="24";
+    $("#export-plays").value="2";
+    $("#export-plays").dispatchEvent(new Event("change"));
+    if (!$("#export-size").textContent.includes("4 tracks") || document.querySelectorAll("#plan-output > div").length!==2)
+      throw Error("Export plays changed the live preview");
     $("#export-wav").click();
     await wait(()=>!$("#dismiss-render").hidden);
     if($("#show-render").hidden || !$("#live-plan").hidden || $(".deck[data-playing=true]"))
@@ -99,8 +103,10 @@ app.whenReady().then(async () => {
   if (outputs.length!==2) throw Error("Unexpected outputs "+outputs);
   const wav=fs.readFileSync(path.join(rendered,outputs.find(n=>n.endsWith(".wav"))));
   if(wav.readUInt16LE(34)!==24 || wav.readUInt32LE(24)!==44100 ||
-      wav.length<7*44100*6 || wav.length>9*44100*6+44 || !wav.readIntLE(44+44100*6,3))
+      wav.length<13*44100*6 || wav.length>18*44100*6+44 || !wav.readIntLE(44+44100*6,3))
     throw Error("Bad 24-bit export "+wav.length);
+  const labels=fs.readFileSync(path.join(rendered,outputs.find(n=>n.endsWith(".txt"))),"utf8");
+  if (labels.trim().split("\n").length!==3) throw Error("Missing repeat markers");
   console.log("Cancelled safely and exported a non-silent 24-bit WAV without starting playback");
   const moved=path.join(dir,"renamed.wav"), wrong=path.join(dir,"wrong.wav");
   fs.renameSync(writer.filename,moved);

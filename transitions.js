@@ -214,4 +214,13 @@ function auditionQueue(plan,index) {
   ]};
 }
 
-if (typeof module!=="undefined") module.exports={suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
+// Plan all passes together, so the last song blends into the next opener.
+function queueForExport(plan,plays,limit,blend) {
+  if (!plan?.queue || plan.audition || !Number.isInteger(plays) || plays<1 || plays>8)
+    throw Error("Choose one to eight queue plays.");
+  if (plays===1) return plan;
+  const tracks=plan.events.map(e=>e.track);
+  return planQueue(Array.from({length:plays},()=>tracks).flat(),limit,blend);
+}
+
+if (typeof module!=="undefined") module.exports={queueForExport,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};

@@ -111,3 +111,17 @@ test("short auditions stay between adjacent overlaps",()=>{
   assert.ok(a.offset>=0.33 && a.length<0.68 && b.length<0.68);
   assert.ok(b.start>0 && b.end>a.end);
 });
+
+test("export repeats blend into the opener without changing the live queue",()=>{
+  const {queueForExport}=require("../transitions.js");
+  const plan=planQueue(songs.slice(0,3),30,8);
+  assert.equal(queueForExport(plan,1,30,8),plan);
+  const loop=queueForExport(plan,3,30,8);
+  assert.equal(loop.duration,9*30-8*4);
+  assert.equal(loop.events[3].track,plan.events[0].track);
+  assert.equal(loop.events[2].nextMix,loop.events[3].mix);
+  assert.ok(loop.events[3].mix.sync);
+  assert.equal(plan.events.length,3);
+  assert.equal(plan.events.at(-1).nextMix,undefined);
+  for(const n of [0,1.5,9]) assert.throws(()=>queueForExport(plan,n,30,8));
+});

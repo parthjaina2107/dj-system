@@ -124,15 +124,25 @@ function installQueueExport(dialog,currentPlan) {
   const api=window.musicSources?.renderQueue, group=$("queue-export"), bits=$("export-bits");
   const panel=$("render-panel"), bar=$("render-progress"), status=$("render-status");
   const cancel=$("cancel-render"), show=$("show-render"), done=$("dismiss-render");
-  let controller;
+  const plays=$("export-plays");
+  let controller, exportPlan;
+  let sourcePlan;
   function update(plan) {
     group.hidden=!api || !plan?.queue;
+    if (sourcePlan!==plan) plays.value="1";
+    sourcePlan=plan;
+    exportPlan=null;
     if (group.hidden) return;
-    const size=plan.duration*44100*Number(bits.value)/4/1024/1024;
-    $("export-wav").disabled=plan.duration>900;
-    $("export-size").textContent=plan.duration>900 ? "Shorten the queue to export" : "44.1 kHz · "+size.toFixed(1)+" MiB";
+    exportPlan=queueForExport(plan,Number(plays.value),Number($("queue-length").value),Number($("queue-blend").value));
+    const seconds=Math.round(exportPlan.duration);
+    const time=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+    const size=exportPlan.duration*exportRate*Number(bits.value)/4/1024/1024;
+    const over=exportPlan.duration>exportLimit;
+    $("export-wav").disabled=over;
+    $("export-size").textContent=time+" · "+(over ? "Over 60 min. Shorten the queue or reduce plays." :
+      exportPlan.events.length+" tracks · 44.1 kHz · "+size.toFixed(1)+" MiB");
   }
-  bits.onchange=()=>update(currentPlan());
+  plays.onchange=bits.onchange=()=>update(currentPlan());
   cancel.onclick=()=>{
     controller?.abort();
     cancel.disabled=true;
@@ -151,7 +161,7 @@ function installQueueExport(dialog,currentPlan) {
   });
   show.onclick=()=>api("show");
   $("export-wav").onclick=async()=>{
-    const plan=currentPlan();
+    const plan=exportPlan;
     if (!plan?.queue || !api || controller) return;
     controller=new AbortController();
     $("planner-body").inert=true;
