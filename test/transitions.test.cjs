@@ -1,7 +1,7 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {planSequence}=require("../transitions.js");
+const {planQueue,planSequence}=require("../transitions.js");
 function track(letter,bpm=120,quiet=0,level=0.1) {
   const frames=Array.from({length:1200},(_,i)=>({
     level:i<quiet*20 ? 0 : level, attack:i%10 ? 0 : 0.1, bass:level*0.7, body:level*0.6
@@ -51,4 +51,28 @@ test("short tracks keep positive overlaps without stacking three transitions",()
     assert.ok(b.start<a.end && c.start<b.end && c.start>a.end);
     if (duration<1) assert.equal(b.mix.sync,false);
   }
+});
+
+const songs=Array.from("ABCDEFG",title=>({title,audio:track(title),duration:60,bpm:120,offset:0}));
+test("play once rotates three decks and schedules each handoff in queue order",()=>{
+  const {duration,events}=planQueue(songs,0,8);
+  assert.equal(duration,7*60-6*4);
+  assert.deepEqual(events.map(e=>e.lane),[0,1,2,0,1,2,0]);
+  assert.deepEqual(events.map(e=>e.track),songs);
+  for (const [i,e] of events.entries()) {
+    assert.equal(e.nextMix,events[i+1]?.mix);
+    if (i) assert.ok(e.mix.sync && e.mix.bassSwap);
+    if (i>=3) assert.ok(e.start>events[i-3].end+0.5);
+  }
+});
+test("queue respects cues, caps excerpts and avoids uncertain beat matching",()=>{
+  const {events}=planQueue([{...songs[0],cued:true,offset:55},{...songs[1],uncertain:true,bpm:122}],10);
+  assert.equal(events[0].offset,55);
+  assert.equal(events[0].length,5);
+  assert.equal(events[1].length,10);
+  assert.equal(events[1].rate,1);
+  assert.equal(events[1].mix.sync,false);
+  assert.throws(()=>planQueue(songs.slice(0,1)),/two tracks/);
+  assert.throws(()=>planQueue([...songs,{...songs[0],cued:true,offset:59.8}]),/one second/);
+  assert.throws(()=>planQueue([...songs,{...songs[0],bpm:-1}]),/BPM/);
 });

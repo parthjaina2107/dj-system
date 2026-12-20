@@ -114,4 +114,21 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
   return items;
 }
 
-if (typeof module!=="undefined") module.exports={planSequence,pickEntry,sectionStats};
+function planQueue(sources, limit=0, blendBeats=16) {
+  if (sources.length<2) throw Error("Add at least two tracks to the queue.");
+  if (![0,10,20,30,60].includes(limit)) throw Error("Choose a valid track length.");
+  const tracks=sources.map((t,i)=>{
+    if (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)) throw Error("Check BPM for "+t.title);
+    if (!Number.isFinite(t.duration) || t.duration-(t.cued ? t.offset : 0)<1)
+      throw Error("Leave at least one second after the cue for "+t.title);
+    return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.duration,
+      beatOrigin:t.offset, hasCue:t.cued, cue:t.offset, uncertain:t.uncertain,
+      analysis:t.audio.analysis, key:t.key || t.audio.analysis?.key};
+  });
+  const items=planSequence(tracks,limit,false,blendBeats);
+  const events=items.map((step,i)=>({...step,track:sources[i],lane:i%3,
+    part:"full",nextMix:items[i+1]?.mix}));
+  return {queue:true,bpm:items[0].bpm,duration:items.at(-1).end,events};
+}
+
+if (typeof module!=="undefined") module.exports={planQueue,planSequence,pickEntry,sectionStats};
