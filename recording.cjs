@@ -91,7 +91,7 @@ function queueWriter(folder) {
     if (action==="cancel") { await discard(); return true; }
     if (action==="last") return last;
     if (action==="start") {
-      if (job || !Number.isInteger(data?.frames) || data.frames<1 || data.frames>44100*900 ||
+      if (job || !Number.isInteger(data?.frames) || data.frames<1 || data.frames>44100*3600 ||
           ![16,24].includes(data.bits) || !Array.isArray(data.marks) || data.marks.length>20000 ||
           data.marks.some((m,i)=>!Number.isInteger(m) || m<1 || m>=data.frames || (i && m<=data.marks[i-1])))
         throw Error("Invalid export");

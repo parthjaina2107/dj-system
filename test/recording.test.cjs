@@ -68,3 +68,29 @@ test("offline stereo conversion respects signed values, gain and block offsets",
   const bytes=Buffer.from(stereoBlock(l,r,1,2,24,0.5));
   assert.deepEqual([0,3,6,9].map(i=>bytes.readIntLE(i,3)),[-4194303,4194304,2097152,-2097152]);
 });
+
+test("window automation resumes a transition mid-ramp without a gain step",()=>{
+  const {windowParam}=require("../queue-render.js");
+  const events=[];
+  const p=windowParam({
+    setValueAtTime:(v,t)=>events.push(["set",v,t]),
+    linearRampToValueAtTime:(v,t)=>events.push(["ramp",v,t])
+  },100);
+  p.setValueAtTime(0,1);
+  p.linearRampToValueAtTime(1,3);
+  p.setValueAtTime(1,99);
+  p.linearRampToValueAtTime(0,103);
+  assert.deepEqual(events.slice(-2),[["set",0.75,0],["ramp",0,3]]);
+  assert.ok(events.every(e=>e[2]>=0));
+});
+
+test("queue writer accepts an hour and rejects one extra frame",async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),"hour-"));
+  t.after(()=>fs.rm(folder,{recursive:true}));
+  const render=require("../recording.cjs").queueWriter(folder);
+  const plan={frames:44100*3600,bits:24,marks:[44100*3599]};
+  await assert.rejects(render("start",{...plan,frames:plan.frames+1}));
+  await render("start",plan);
+  await render("cancel");
+  assert.deepEqual(await fs.readdir(folder),[]);
+});

@@ -18,51 +18,98 @@ function stereoBlock(left,right,start,count,bits,gain) {
   return pcm;
 }
 
-async function renderQueueWav(plan,bits,send,signal,progress) {
-  const rate=44100, frames=Math.round(rate*plan.duration);
-  if (!plan.queue || plan.audition || plan.duration>900 || frames<1) throw Error("Choose a queue up to 15 minutes.");
-  const offline=new OfflineAudioContext(2,frames,rate);
-  const sources=[];
-  for (const e of plan.events) {
+const exportRate=44100;
+const exportLimit=3600;
+
+// Replay a shared handoff on a local clock. Start a ramp crossing the window
+// boundary at its interpolated value, even when the previous event is far away.
+function windowParam(param,origin) {
+  let time=0, value=0;
+  return {
+    cancelScheduledValues() {}, // fresh AudioParams
+    setValueAtTime(v,t) {
+      param.setValueAtTime(v,Math.max(0,t-origin));
+      time=t;
+      value=v;
+    },
+    linearRampToValueAtTime(v,t) {
+      if (t<=origin) param.setValueAtTime(v,0);
+      else {
+        if (time<origin) param.setValueAtTime(value+(v-value)*(origin-time)/(t-time),0);
+        param.linearRampToValueAtTime(v,t-origin);
+      }
+      time=t;
+      value=v;
+    }
+  };
+}
+
+async function renderWindow(events,first,last) {
+  // Warm the low shelf before the first exported frame.
+  const warm=Math.min(first,8192);
+  const origin=(first-warm)/exportRate;
+  const offline=new OfflineAudioContext(2,last-first+warm,exportRate);
+  for (const e of events) {
+    if (e.end<=origin || e.start>=last/exportRate) continue;
     const source=offline.createBufferSource(), low=offline.createBiquadFilter(), amp=offline.createGain();
     source.buffer=e.track.audio.buffer;
     source.playbackRate.value=e.rate;
     low.type="lowshelf";
     low.frequency.value=220;
     source.connect(amp).connect(low).connect(offline.destination);
-    automateHandoff(amp.gain,low.gain,0,e,e.nextMix,e.start,e.end,0);
-    source.start(e.start,e.offset);
-    source.stop(e.end);
-    sources.push(source);
+    automateHandoff(windowParam(amp.gain,origin),windowParam(low.gain,origin),0,e,e.nextMix,e.start,e.end,0);
+    source.start(Math.max(0,e.start-origin),e.offset+Math.max(0,origin-e.start)*e.rate);
+    source.stop(e.end-origin);
   }
-  const stop=()=>sources.forEach(s=>s.disconnect());
-  signal.addEventListener("abort",stop,{once:true});
-  const timer=setInterval(()=>progress("Mixing",60*offline.currentTime/plan.duration),100);
-  let audio;
-  try { audio=await offline.startRendering(); }
-  finally { clearInterval(timer); signal.removeEventListener("abort",stop); }
-  signal.throwIfAborted();
-  const left=audio.getChannelData(0), right=audio.getChannelData(1);
-  // Apply one attenuation to the whole mix so loud overlaps cannot clip.
-  let peak=0;
-  for (let i=0;i<frames;i++) {
-    peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
-    if (i%2097152===0) {
-      progress("Checking peaks",60+10*i/frames);
-      await new Promise(resolve=>setTimeout(resolve,0));
-      signal.throwIfAborted();
+  const audio=await offline.startRendering();
+  return [0,1].map(c=>audio.getChannelData(c).subarray(warm));
+}
+
+// Overlap adjacent renders briefly to smooth sub-sample differences when
+// restarting resampled sources. Every output frame is emitted exactly once.
+async function* queueWindows(events,frames,signal,stride=128*10336) {
+  let tails;
+  for (let first=0;first<frames;first+=stride) {
+    signal.throwIfAborted();
+    const end=Math.min(frames,first+stride);
+    const channels=await renderWindow(events,first,Math.min(frames,end+2048));
+    signal.throwIfAborted();
+    if (tails) for (let c=0;c<2;c++) {
+      const tail=tails[c], samples=channels[c];
+      for (let i=0;i<tail.length;i++) samples[i]=tail[i]+(samples[i]-tail[i])*i/tail.length;
     }
+    tails=channels.map(ch=>ch.slice(end-first));
+    yield channels.map(ch=>ch.subarray(0,end-first));
   }
+}
+
+async function renderQueueWav(plan,bits,send,signal,progress) {
+  const frames=Math.round(exportRate*plan.duration);
+  if (!plan.queue || plan.audition || plan.duration>exportLimit || !Number.isInteger(frames) || frames<1)
+    throw Error("Choose a queue up to 60 minutes.");
+  // Scan first so one peak correction applies across the entire recording.
+  let peak=0, checked=0;
+  for await (const [left,right] of queueWindows(plan.events,frames,signal)) {
+    for (let i=0;i<left.length;i++) peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+    checked+=left.length;
+    progress("Checking peaks",40*checked/frames);
+  }
+  signal.throwIfAborted();
   if (!Number.isFinite(peak)) throw Error("Invalid audio levels.");
   const gain=Math.min(1,0.97/peak);
-  const marks=plan.events.slice(1).map(e=>Math.round(rate*e.start));
+  const marks=plan.events.slice(1).map(e=>Math.round(exportRate*e.start));
   if (!await send("start",{bits,frames,marks})) throw Error("Cannot create WAV in Music/DJ System.");
   try {
-    for(let i=0;i<frames;i+=32768) {
-      signal.throwIfAborted();
-      const block=stereoBlock(left,right,i,Math.min(32768,frames-i),bits,gain);
-      if (!await send("pcm",block)) throw Error("Could not write audio. Check free disk space.");
-      progress("Writing WAV",70+29*(i+block.byteLength/(bits/4))/frames);
+    let written=0;
+    for await (const [left,right] of queueWindows(plan.events,frames,signal)) {
+      for(let i=0;i<left.length;i+=32768) {
+        signal.throwIfAborted();
+        const count=Math.min(32768,left.length-i);
+        const block=stereoBlock(left,right,i,count,bits,gain);
+        if (!await send("pcm",block)) throw Error("Could not write audio. Check free disk space.");
+        written+=count;
+        progress("Writing WAV",40+59*written/frames);
+      }
     }
     signal.throwIfAborted();
     progress("Finishing",99,true);
@@ -135,4 +182,4 @@ function installQueueExport(dialog,currentPlan) {
   return {update};
 }
 
-if (typeof module!=="undefined") module.exports={stereoBlock};
+if (typeof module!=="undefined") module.exports={stereoBlock,windowParam};
