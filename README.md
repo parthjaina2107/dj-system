@@ -1,4 +1,4 @@
-# DJ System 2.9.0
+# DJ System 3.0.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -16,6 +16,14 @@ The library sidebar searches online music and lists the tracks currently on the 
 The text request still builds repeating performances. Scheduled drops are available there because those sets use one tempo.
 
 Run `npm run test:queue` for the six-track playback check. Set `DJ_QUEUE=1` with `DJ_ALBUM` (three absolute audio paths separated by semicolons) for `npm run test:album` to exercise deck reuse with the first track added again.
+
+## Export a queue to WAV
+
+Open **Assistant** and build or reopen a play-once queue. Choose **16-bit** or **24-bit** under **Offline WAV**, then click **Export mix**. The app writes a 44.1 kHz stereo WAV to **Music → DJ System** without starting playback. **Show file** reveals the WAV. Open **Recordings** to reuse it. The matching text file marks each incoming song's start.
+
+The export follows the preview's track order, cues, speed adjustments, level trims, fades and bass swaps. It reduces the overall level when necessary to keep sample peaks at or below 97% of full scale. It uses neutral channel settings and excludes live mixer changes, the master compressor, effects and sampler. Use live recording to capture those.
+
+Offline rendering supports up to 15 minutes per queue and uses up to about 303 MiB for the output buffer in addition to the loaded songs. Shorten the excerpts for longer queues. Cancel before finalization to discard a render. Run `npm run test:export` to verify the 15-minute limit and marker count with synthetic audio.
 
 ## Save and reopen a queue
 
