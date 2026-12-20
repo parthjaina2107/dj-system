@@ -12,7 +12,9 @@ app.whenReady().then(async()=>{
     autoplayPolicy:"no-user-gesture-required",preload:path.resolve("preload.cjs")}});
   const web=win.webContents;
   web.setAudioMuted(true);
-  require("../sets.cjs").connectSets(win,e=>e.sender===web);
+  app.setPath("music",app.getPath("userData"));
+  const store=require("../sets.cjs").connectSets(win,e=>e.sender===web);
+  require("../recording.cjs").connectRecorder(win,e=>e.sender===web,store);
   await win.loadFile(path.resolve("index.html"));
   const js=code=>web.executeJavaScript(code,true);
   const wait=async (condition,ms=60000)=>{
@@ -91,6 +93,27 @@ app.whenReady().then(async()=>{
     assert.match(await js("$('#queue-message').textContent"),/Opened slot/);
     assert.deepEqual(await js(labels),original);
     console.log("Four MP3 queue entries restored with matching transitions");
+    await js("$('#export-wav').click()");
+    await wait("!$('#dismiss-render').hidden");
+    assert.match(await js("$('#render-status').textContent"),/Saved to Recordings/);
+    const folder=path.join(app.getPath("music"),"DJ System");
+    const name=fs.readdirSync(folder).find(n=>n.endsWith(".wav"));
+    const wav=fs.readFileSync(path.join(folder,name));
+    const markers=fs.readFileSync(path.join(folder,name.slice(0,-4)+".txt"),"utf8").trim().split("\n");
+    assert.equal(markers.length,3);
+    assert.equal(wav.readUInt16LE(34),16);
+    assert.equal(wav.readUInt32LE(40),wav.length-44);
+    let peak=0;
+    for(let i=44;i<wav.length;i+=2) peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
+    assert.ok(peak>1000 && peak<32000);
+    for (const line of markers) {
+      const frame=Math.round(parseFloat(line)*44100);
+      const offset=44+frame*4;
+      assert.ok(wav.subarray(offset,offset+44100).some(x=>x));
+    }
+    assert.ok(await js("$('#live-plan').hidden"));
+    console.log("Offline 16-bit stereo WAV, peak",peak,"markers",markers);
+    await js("$('#dismiss-render').click()");
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));

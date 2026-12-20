@@ -21,6 +21,7 @@
   <script defer src="stems.js"></script>
   <script defer src="stem-cache.js"></script>
   <script defer src="performance.js"></script>
+  <script defer src="queue-render.js"></script>
   <script defer src="assistant.js"></script>
   <script defer src="effects.js"></script>
   <script defer src="pads.js"></script>
@@ -581,10 +582,23 @@
       <button id="undo-order" disabled>Undo</button>
       <span id="queue-score" role="status"></span>
     </div>
+    <div id="queue-export" hidden>
+      <label>Offline WAV <select id="export-bits"><option value="16">16-bit</option><option value="24">24-bit</option></select></label>
+      <button id="export-wav">Export mix</button>
+      <span id="export-size"></span>
+      <small>Queue transitions only · No live controls or samples · 15 min max</small>
+    </div>
     <p id="listen-help" hidden>Listen plays one transition on the master output. It will be audible to your audience and included in recordings.</p>
     <div id="plan-output"></div>
     <p id="plan-note" role="status"></p>
     <button id="run-plan" disabled>Start performance</button>
+    </div>
+    <div id="render-panel" hidden>
+      <div id="render-status" role="status"></div>
+      <progress id="render-progress" max="100" value="0"></progress>
+      <button id="cancel-render">Cancel export</button>
+      <button id="show-render" hidden>Show file</button>
+      <button id="dismiss-render" hidden>Done</button>
     </div>
     <div id="listening" hidden>
       <span id="listen-title" role="status"></span>

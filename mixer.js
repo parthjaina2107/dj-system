@@ -1596,7 +1596,7 @@
   }
 
   function scheduleHandoff(deck,step,next,start,end,now) {
-    const {offset,rate,length,trim,mix}=step;
+    const {offset,rate,length}=step;
     deck.setRate(rate);
     const fader=deck.channel.fader.gain;
     fader.cancelScheduledValues(now);
@@ -1605,37 +1605,7 @@
     deck.voice.source.loop=false;
     // Schedule on each voice so restoring manual faders cannot unmute a pending entry.
     const gain=deck.voice.envelope.gain;
-    gain.cancelScheduledValues(start);
-    gain.setValueAtTime(0,start);
-    if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
-    else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
-    if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
-    else {
-      gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
-      gain.linearRampToValueAtTime(0,end);
-    }
-    const low=deck.channel.low.gain;
-    const base=deck.ui.low.valueAsNumber;
-    low.cancelScheduledValues(now);
-    low.setValueAtTime(base,now);
-    if (mix?.bassSwap) {
-      low.setValueAtTime(base-9,start);
-      low.setValueAtTime(base-9,start+mix.overlap*0.25);
-      low.linearRampToValueAtTime(base,start+mix.overlap*0.5);
-    }
-    if (next?.bassSwap) {
-      low.setValueAtTime(base,end-next.overlap*0.5);
-      low.linearRampToValueAtTime(base-9,end-next.overlap*0.25);
-    }
-  }
-
-  function crossfadeVoice(param,start,duration,trim,incoming) {
-    // Linear segments support cancelling at any instant, including mid-fade.
-    param.setValueAtTime(incoming ? 0 : trim,start);
-    for (let n=1;n<=32;n++) {
-      const phase = incoming ? n/32 : (32-n)/32;
-      param.linearRampToValueAtTime(trim*Math.sin(phase*Math.PI/2),start+duration*n/32);
-    }
+    automateHandoff(gain,deck.channel.low.gain,deck.ui.low.valueAsNumber,step,next,start,end,now);
   }
 
   async function startSet(when) {

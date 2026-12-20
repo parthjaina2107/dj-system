@@ -76,6 +76,7 @@
       "turntable.js",
       "assets/*.jpg",
       "mixer.js",
+      "queue-render.js",
       "transitions.js",
       "mashup.js",
       "analysis-worker.js",

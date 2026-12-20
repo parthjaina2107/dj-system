@@ -4,6 +4,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   const $ = id => document.getElementById(id);
   const dialog = $("planner"), note = $("plan-note"), request = $("request");
   const inputs = $("plan-inputs"), output = $("plan-output");
+  const exporter = installQueueExport(dialog,()=>prepared);
   const tags = new WeakMap();
   const extras = [];
   const history = [];
@@ -62,6 +63,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   let queueMode = false, order = [], prepared, loading = false;
   const duration = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   function invalidate() {
+    exporter.update(null);
     $("save-queue").disabled = true;
     $("queue-message").textContent = "";
     history.length = 0;
@@ -121,6 +123,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     invalidate();
   }
   function preview() {
+    exporter.update(null);
     $("save-queue").disabled = true;
     $("queue-message").textContent = "";
     prepared = null;
@@ -182,6 +185,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         (plan.layered ? " · Layered stems" : " · " + plan.events.length + " sections · Order repeats") +
         (loose ? " · Some tracks will run at original speed without beat sync." : "");
       prepared = plan;
+      exporter.update(plan);
       $("save-queue").disabled = !plan.queue;
       $("run-plan").disabled = false;
     } catch (err) { note.textContent = err.message; }

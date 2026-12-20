@@ -60,3 +60,11 @@ test("queue WAV export validates length, separates live capture and publishes ma
   assert.equal(await fs.readFile(path.join(folder,name.slice(0,-4)+".txt"),"utf8"),"0.500000\t0.500000\tMark 1\n");
   assert.equal((await fs.readdir(folder)).length,2);
 });
+
+test("offline stereo conversion respects signed values, gain and block offsets",()=>{
+  const {stereoBlock}=require("../queue-render.js");
+  const l=[0,-1,0.5], r=[0,1,-0.5];
+  assert.deepEqual([...stereoBlock(l,r,1,2,16,1)],[-32767,32767,16384,-16383]);
+  const bytes=Buffer.from(stereoBlock(l,r,1,2,24,0.5));
+  assert.deepEqual([0,3,6,9].map(i=>bytes.readIntLE(i,3)),[-4194303,4194304,2097152,-2097152]);
+});

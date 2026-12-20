@@ -6,6 +6,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "reopen-"));
 app.setPath("userData", dir);
+app.setPath("music",dir);
 
 app.whenReady().then(async () => {
   const writer = await createWriter(dir, 44100);
@@ -17,7 +18,8 @@ app.whenReady().then(async () => {
   await store.save(2, { decks:[null,item,null], favorites:[item], playlist:[{id:"test",kind:"file",ref,
     title:item.title,artist:"DJ",collection:"Test"}], controls:["60","45","remix","party","0","1","2","-1"] });
   const win = new BrowserWindow({show:false,webPreferences:{preload:path.resolve("preload.cjs"),backgroundThrottling:false}});
-  connectSets(win, e => e.sender === win.webContents);
+  const liveStore=connectSets(win, e => e.sender === win.webContents);
+  require("../recording.cjs").connectRecorder(win,e=>e.sender===win.webContents,liveStore);
   await win.loadFile(path.resolve("index.html"));
   await win.webContents.executeJavaScript(`(async () => {
     const $ = s => document.querySelector(s);
@@ -76,11 +78,30 @@ app.whenReady().then(async () => {
     if($("#queue-length").value!=="20" || $("#queue-blend").value!=="8" || $("#run-plan").disabled ||
        !$("#plan-output > div:last-child span").textContent.includes("Cold start") ||
        $(".deck[data-loaded=true]") || !$("#live-plan").hidden) throw Error("Incorrect queue restore");
+    $("#export-wav").click();
+    $("#cancel-render").click();
+    await wait(()=>!$("#dismiss-render").hidden);
+    if(!$("#render-status").textContent.includes("cancelled")) throw Error("Cancel failed");
+    $("#dismiss-render").click();
+    $("#export-bits").value="24";
+    $("#export-wav").click();
+    await wait(()=>!$("#dismiss-render").hidden);
+    if($("#show-render").hidden || !$("#live-plan").hidden || $(".deck[data-playing=true]"))
+      throw Error($("#render-status").textContent);
+    $("#dismiss-render").click();
     $("#run-plan").click();
     await wait(()=>!$("#live-plan").hidden);
     $("#stop-plan").click();
     await wait(()=>$("#live-plan").hidden);
   })()`);
+  const rendered=path.join(dir,"DJ System");
+  const outputs=fs.readdirSync(rendered);
+  if (outputs.length!==2) throw Error("Unexpected outputs "+outputs);
+  const wav=fs.readFileSync(path.join(rendered,outputs.find(n=>n.endsWith(".wav"))));
+  if(wav.readUInt16LE(34)!==24 || wav.readUInt32LE(24)!==44100 ||
+      wav.length<7*44100*6 || wav.length>9*44100*6+44 || !wav.readIntLE(44+44100*6,3))
+    throw Error("Bad 24-bit export "+wav.length);
+  console.log("Cancelled safely and exported a non-silent 24-bit WAV without starting playback");
   const moved=path.join(dir,"renamed.wav"), wrong=path.join(dir,"wrong.wav");
   fs.renameSync(writer.filename,moved);
   fs.writeFileSync(wrong,"wrong audio");

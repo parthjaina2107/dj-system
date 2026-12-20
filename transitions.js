@@ -51,6 +51,39 @@ function pickEntry(track, span) {
   return best;
 }
 
+function automateHandoff(gain,low,base,step,next,start,end,now) {
+  const {trim,length,mix}=step;
+  gain.cancelScheduledValues(start);
+  gain.setValueAtTime(0,start);
+  if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
+  else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
+  if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
+  else {
+    gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
+    gain.linearRampToValueAtTime(0,end);
+  }
+  low.cancelScheduledValues(now);
+  low.setValueAtTime(base,now);
+  if (mix?.bassSwap) {
+    low.setValueAtTime(base-9,start);
+    low.setValueAtTime(base-9,start+mix.overlap*0.25);
+    low.linearRampToValueAtTime(base,start+mix.overlap*0.5);
+  }
+  if (next?.bassSwap) {
+    low.setValueAtTime(base,end-next.overlap*0.5);
+    low.linearRampToValueAtTime(base-9,end-next.overlap*0.25);
+  }
+}
+
+function crossfadeVoice(param,start,duration,trim,incoming) {
+  // Linear segments support cancelling at any instant, including mid-fade.
+  param.setValueAtTime(incoming ? 0 : trim,start);
+  for (let n=1;n<=32;n++) {
+    const phase = incoming ? n/32 : (32-n)/32;
+    param.linearRampToValueAtTime(trim*Math.sin(phase*Math.PI/2),start+duration*n/32);
+  }
+}
+
 function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
   if (![4,8,16,32].includes(blendBeats)) blendBeats=16;
   const {tempoRatio,keysClash}=typeof module!=="undefined" ? require("./mashup.js") : window;

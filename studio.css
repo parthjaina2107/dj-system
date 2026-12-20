@@ -501,7 +501,12 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #plan-inputs input[type=number] { width:80px; }
 #planner #plan-note, #drop-note { color:#9cffe6; }
 #queue-options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-radius:14px; background:#ffffff10; font-size:13px; }
-#queue-library select, #queue-options select { color:white; background:#282350; border:1px solid #ffffff40; padding:6px; border-radius:8px; }
+#queue-export:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 12px 10px; border-radius:14px; background:#102e405e; color:#bcfff2; font-size:13px; }
+#queue-export small { width:100%; color:#dddafb; }
+#render-panel:not([hidden]) { position:sticky; bottom:0; padding:16px; border-radius:16px; background:#292458; border:1px solid #9cffe688; font-size:14px; overflow-wrap:anywhere; }
+#render-progress { display:block; width:100%; margin:12px 0; accent-color:#9cffe6; }
+#export-wav { background:#6950ce; }
+#queue-export select, #queue-library select, #queue-options select { color:white; background:#282350; border:1px solid #ffffff40; padding:6px; border-radius:8px; }
 #queue-repair { border:1px solid #b7adff66; background:#15173577; padding:0 14px 14px; border-radius:16px; font-size:13px; }
 #queue-repair input { max-width:245px; }
 #repair-list > div { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #ffffff20; }
