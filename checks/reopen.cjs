@@ -36,7 +36,61 @@ app.whenReady().then(async () => {
       !$("#playlist-results").textContent.includes("Cold start") || part("playLabel").textContent !== "Play")
         throw Error($("#sets-note").textContent + " " + $("#status").textContent);
   })()`,true);
+  const web=win.webContents;
+  web.setAudioMuted(true);
+  const js=code=>web.executeJavaScript(code,true);
+  const init=()=>js(`window.$=s=>document.querySelector(s);
+    window.wait=async check=>{
+      for(let i=0;i<400;i++) {
+        if(check()) return;
+        await new Promise(r=>setTimeout(r,25));
+      }
+      throw Error($("#queue-message").textContent+" "+$("#plan-note").textContent+" "+$("#status").textContent);
+    };void 0`);
+  await init();
+  await js(`$("#sets-close").click();wait(()=>{ $("#assistant").click();return $("#planner").open; })`);
+  web.debugger.attach("1.3");
+  const cmd=(name,params)=>web.debugger.sendCommand("DOM."+name,params);
+  const {root}=await cmd("getDocument");
+  const {nodeId}=await cmd("querySelector",{nodeId:root.nodeId,selector:"#queue-files"});
+  await cmd("setFileInputFiles",{nodeId,files:[writer.filename]});
+  web.debugger.detach();
+  await js(`(async()=>{
+    await wait(()=>document.querySelectorAll("#plan-inputs > div").length===2);
+    $("#queue-length").value="20";
+    $("#queue-blend").value="8";
+    $("#queue-preview").click();
+    $("#plan-output button").click();
+    $("#save-queue").click();
+    await wait(()=>$("#queue-message").textContent.includes("Saved 2"));
+  })()`);
+  const saved=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(saved.tracks[1].title!=="Cold start" || saved.tracks[1].offset!==1 || saved.tracks[1].bpm!==124)
+    throw Error("Lost deck metadata");
+  await win.loadFile(path.resolve("index.html"));
+  await init();
+  await js(`(async()=>{
+    $("#assistant").click();
+    $("#open-queue").click();
+    await wait(()=>$("#queue-message").textContent.includes("Opened slot"));
+    if($("#queue-length").value!=="20" || $("#queue-blend").value!=="8" || $("#run-plan").disabled ||
+       !$("#plan-output > div:last-child span").textContent.includes("Cold start") ||
+       $(".deck[data-loaded=true]") || !$("#live-plan").hidden) throw Error("Incorrect queue restore");
+    $("#run-plan").click();
+    await wait(()=>!$("#live-plan").hidden);
+    $("#stop-plan").click();
+    await wait(()=>$("#live-plan").hidden);
+  })()`);
   fs.unlinkSync(writer.filename);
+  await js(`(async()=>{
+    $("#assistant").click();
+    $("#queue-preview").click();
+    $("#open-queue").click();
+    await wait(()=>$("#queue-message").textContent.includes("missing files"));
+    if($("#run-plan").disabled || document.querySelectorAll("#plan-output > div").length!==2)
+      throw Error("Missing files destroyed current queue");
+  })()`);
+  console.log("Queue saved, reopened paused, started, stopped and retained on missing file");
   console.log("Cold session opened paused with real audio through the sandboxed preload");
   app.exit(0);
 }).catch(e=>{ console.error(e); app.exit(1); });

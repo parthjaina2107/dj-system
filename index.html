@@ -563,6 +563,12 @@
       <label>Blend <select id="queue-blend"><option>4</option><option>8</option><option selected>16</option><option>32</option></select> beats</label>
       <button id="queue-preview">Preview queue</button>
     </div>
+    <div id="queue-library" hidden>
+      <label>Saved queues <select id="queue-slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select></label>
+      <button id="save-queue" disabled>Save preview</button>
+      <button id="open-queue">Open queue</button>
+    </div>
+    <div id="queue-message" role="status"></div>
     <div id="queue-tools" hidden>
       <button id="suggest-order" title="Keep the first track and look for fewer short fades, key clashes and tempo changes">Smart order</button>
       <button id="undo-order" disabled>Undo</button>

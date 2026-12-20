@@ -40,6 +40,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   }
   $("stop-listening").onclick = stop;
   dialog.oncancel = event => {
+    if (loading && $("planner-body").inert) event.preventDefault();
     if (listening) { event.preventDefault(); $("stop-listening").click(); }
   };
   $("suggest-order").onclick = () => {
@@ -61,6 +62,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   let queueMode = false, order = [], prepared, loading = false;
   const duration = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   function invalidate() {
+    $("save-queue").disabled = true;
+    $("queue-message").textContent = "";
     history.length = 0;
     order = [];
     $("listen-help").hidden = $("queue-tools").hidden = true;
@@ -118,6 +121,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     invalidate();
   }
   function preview() {
+    $("save-queue").disabled = true;
+    $("queue-message").textContent = "";
     prepared = null;
     output.replaceChildren();
     $("run-plan").disabled = true;
@@ -177,6 +182,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         (plan.layered ? " · Layered stems" : " · " + plan.events.length + " sections · Order repeats") +
         (loose ? " · Some tracks will run at original speed without beat sync." : "");
       prepared = plan;
+      $("save-queue").disabled = !plan.queue;
       $("run-plan").disabled = false;
     } catch (err) { note.textContent = err.message; }
   }
@@ -213,6 +219,81 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
       preview();
     } catch (err) { note.textContent = err.message; }
   };
+  async function prepareAudio(bytes,title,ref,loaded) {
+    const buffer = await context().decodeAudioData(bytes);
+    const used = loaded.reduce((n,t)=>n+t.audio.buffer.length*t.audio.buffer.numberOfChannels*4,0);
+    if (used + buffer.length*buffer.numberOfChannels*4 > 512*1024**2) throw Error("Queue exceeds 512 MiB of decoded audio.");
+    const analysis = await new Promise(resolve => {
+      let worker;
+      const done = result => { worker?.terminate(); resolve(result); };
+      try {
+        worker = new Worker("analysis-worker.js");
+        worker.onmessage = e => done(e.data);
+        worker.onerror = () => done(null);
+        const samples = analysisSamples(buffer);
+        worker.postMessage({samples,sampleRate:buffer.sampleRate},[samples.buffer]);
+      } catch { done(null); }
+    });
+    const beat = analysis?.beat ?? estimateBeat(buffer);
+    return {audio:{buffer,ref,title,subtitle:"Performance queue",beat,analysis}, uncertain:beat?.uncertain,
+      offset:beat?.offset || 0, bpm:beat?.bpm};
+  }
+
+  const library = $("queue-library"), message = $("queue-message");
+  const api = (...args)=>window.musicSources.sets(...args);
+  const slot = ()=>Number($("queue-slot").value);
+  library.hidden = !window.musicSources?.sets;
+  $("queue-slot").onchange = ()=>{ message.textContent = ""; };
+  async function accessQueue(action) {
+    if (loading || listening || busy()) return;
+    loading = true;
+    $("planner-body").inert = true;
+    message.textContent = "";
+    try { await action(slot()); }
+    catch (err) { message.textContent = err.message; }
+    finally { loading = false; $("planner-body").inert = false; }
+  }
+  $("save-queue").onclick = ()=>accessQueue(async id=>{
+    if (!prepared?.queue) return;
+    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key})=>
+      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key}));
+    const available = await api("available",tracks.map(t=>t.ref));
+    const missing = tracks.find((_,i)=>!available?.[i]);
+    if (missing) throw Error("Save requires local files. Check " + missing.title);
+    const size = order.reduce((n,t)=>n+t.audio.buffer.length*t.audio.buffer.numberOfChannels*4,0);
+    if (size>512*1024**2) throw Error("Remove tracks to fit the 512 MiB saved queue limit.");
+    if (await api("hasQueue",id) && !confirm("Replace saved queue in slot " + id + "?")) return;
+    const ok = await api("saveQueue",id,{tracks,limit:Number($("queue-length").value),blend:Number($("queue-blend").value)});
+    if (!ok) throw Error("Could not save queue. Check files and disk space.");
+    message.textContent = "Saved " + tracks.length + " tracks in slot " + id + ". Keep the original files in place.";
+  });
+  $("open-queue").onclick = ()=>accessQueue(async id=>{
+    const saved = await api("openQueue",id);
+    if (!saved) throw Error("Slot " + id + " is empty or unreadable.");
+    const available = await api("available",saved.tracks.map(t=>t.ref));
+    const missing = saved.tracks.filter((_,i)=>!available?.[i]);
+    if (missing.length) throw Error("Restore missing files to their original locations: " + missing.map(t=>t.title).join(", "));
+    if ((extras.length || prepared) && !confirm("Replace the current preview and queued files? Decks will stay unchanged.")) return;
+    const loaded = [];
+    for (const t of saved.tracks) {
+      message.textContent = "Opening " + t.title;
+      const bytes = await api("audio",t.ref);
+      if (!bytes) throw Error("Cannot open " + t.title);
+      const source = await prepareAudio(bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),t.title,t.ref,loaded);
+      loaded.push({...source,...t,duration:source.audio.buffer.duration});
+    }
+    // Validate the entire plan before replacing the current preview or file list.
+    planQueue(loaded,saved.limit,saved.blend);
+    extras.splice(0,extras.length,...loaded);
+    $("queue-length").value = saved.limit;
+    $("queue-blend").value = saved.blend;
+    renderInputs();
+    queueMode = true;
+    order = sources().filter(t=>!t.letter);
+    preview();
+    message.textContent = (saved.recovered ? "Recovered backup" : "Opened slot " + id) +
+      " · " + loaded.length + " tracks · Paused. Preview queue resets to all inputs.";
+  });
   $("queue-files").onchange = async event => {
     const files = [...event.target.files];
     event.target.value = "";
@@ -225,23 +306,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         note.textContent = "Preparing " + file.name;
         if (file.size > 256*1024**2) throw Error("Select audio files under 256 MiB.");
         const bytes = await file.arrayBuffer();
-        const buffer = await context().decodeAudioData(bytes);
-        const used = extras.reduce((n,t)=>n+t.audio.buffer.length*t.audio.buffer.numberOfChannels*4,0);
-        if (used + buffer.length*buffer.numberOfChannels*4 > 512*1024**2) throw Error("Queue exceeds 512 MiB of decoded audio.");
-        const analysis = await new Promise(resolve => {
-          let worker;
-          const done = result => { worker?.terminate(); resolve(result); };
-          try {
-            worker = new Worker("analysis-worker.js");
-            worker.onmessage = e => done(e.data);
-            worker.onerror = () => done(null);
-            const samples = analysisSamples(buffer);
-            worker.postMessage({samples,sampleRate:buffer.sampleRate},[samples.buffer]);
-          } catch { done(null); }
-        });
-        const beat = analysis?.beat ?? estimateBeat(buffer);
-        extras.push({audio:{buffer,title:file.name,subtitle:"Performance queue",beat,analysis}, uncertain:beat?.uncertain,
-          offset:beat?.offset || 0, bpm:beat?.bpm});
+        const ref = await window.musicSources?.localRef?.(file);
+        extras.push(await prepareAudio(bytes,file.name,ref,extras));
       }
     } catch (err) { failure = "Could not add all files. " + err.message; }
     finally {

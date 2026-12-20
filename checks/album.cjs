@@ -3,6 +3,7 @@ const {app,BrowserWindow}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
+app.setPath("userData",fs.mkdtempSync(path.join(require("node:os").tmpdir(),"dj-album-check-")));
 const files=(process.env.DJ_ALBUM||"").split(";").filter(Boolean);
 app.whenReady().then(async()=>{
   assert.ok(files.length===3 && files.every(f=>path.isAbsolute(f)&&fs.statSync(f).isFile()),
@@ -61,6 +62,17 @@ app.whenReady().then(async()=>{
     await wait("!$('#listening').hidden && !$('#stop-listening').disabled");
     await wait("$('#listening').hidden && !$('#run-plan').disabled");
     console.log("Transition audition completed");
+    const labels="Array.from(document.querySelectorAll('#plan-output span'),el=>el.textContent)";
+    const original=await js(labels);
+    await js("$('#save-queue').click()");
+    await wait("!$('#planner-body').inert");
+    assert.match(await js("$('#queue-message').textContent"),/Saved 4/);
+    await win.loadFile(path.resolve("index.html"));
+    await js("window.$=s=>document.querySelector(s);$('#assistant').click();$('#open-queue').click()");
+    await wait("!$('#planner-body').inert");
+    assert.match(await js("$('#queue-message').textContent"),/Opened slot/);
+    assert.deepEqual(await js(labels),original);
+    console.log("Four MP3 queue entries restored with matching transitions");
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));
