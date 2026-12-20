@@ -1,4 +1,4 @@
-# DJ System 2.6.0
+# DJ System 2.7.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -9,7 +9,9 @@ The library sidebar searches online music and lists the tracks currently on the 
 1. Open **Assistant**. Loaded decks come first. Use **Queue audio** to add local files until you have at least two tracks. Extra files stay in memory for this session, up to 512 MiB of decoded audio.
 2. In **Play once**, choose full tracks or excerpts of 10, 20, 30 or 60 seconds. Pick a target blend of 4, 8, 16 or 32 beats. Full tracks start at the beginning unless you set a cue.
 3. Click **Preview queue**. Use the arrows to reorder and × to exclude a track from this preview. Changing length or blend keeps that order. Building a fresh preview resets it.
-4. Click **Start queue**. Auto DJ rotates through A, B and C, reusing each deck after its track ends. It uses shorter fades when tempos or beat grids do not match reliably. The mix clock shows the next song. Stopping early or reaching the end restores the original decks paused.
+4. Optionally click **Smart order**. It keeps the opener and tries a new sequence based on tempo and key. It compares the two plans by number of short fades, then key clashes, then total playback speed adjustment. It keeps the current order on a tie. **Undo** reverses up to 30 suggestions, moves or exclusions in the current preview.
+5. Pause your decks and click **Listen** on any incoming song to hear its blend with up to three seconds on each side. **Listen uses the master output**, so your audience and any active recording will hear it. Press Escape or **Stop listening** to return early. Your queue stays ready to edit.
+6. Click **Start queue**. Auto DJ rotates through A, B and C, reusing each deck after its track ends. It uses shorter fades when tempos or beat grids do not match reliably. The mix clock shows the next song. Stopping early or reaching the end restores the original decks paused.
 
 The text request still builds repeating performances. Scheduled drops are available there because those sets use one tempo.
 
