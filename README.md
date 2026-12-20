@@ -1,17 +1,18 @@
-# DJ System 3.1.0
+# DJ System 3.2.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
 The library sidebar searches online music and lists the tracks currently on the decks. Select a track under **In this mix** to play or pause it. MP3 tracks with supported embedded JPEG or PNG covers (ID3v2.3 or v2.4) show them on the vinyl, library rows, master and fullscreen stage. Deck illustrations serve as fallbacks.
 
-## Play a queue once
+## Play an Auto DJ queue
 
 1. Open **Assistant**. Loaded decks come first. Use **Queue audio** to add local files until you have at least two tracks. Extra files stay in memory for this session, up to 512 MiB of decoded audio.
-2. In **Play once**, choose full tracks or excerpts of 10, 20, 30 or 60 seconds. Pick a target blend of 4, 8, 16 or 32 beats. Full tracks start at the beginning unless you set a cue.
+2. In **Auto DJ**, choose full tracks or excerpts of 10, 20, 30 or 60 seconds. Pick a target blend of 4, 8, 16 or 32 beats. Full tracks start at the beginning unless you set a cue.
 3. Click **Preview queue**. Use the arrows to reorder and × to exclude a track from this preview. Changing length or blend keeps that order. Building a fresh preview resets it.
 4. Optionally click **Smart order**. It keeps the opener and tries a new sequence based on tempo and key. It compares the two plans by number of short fades, then key clashes, then total playback speed adjustment. It keeps the current order on a tie. **Undo** reverses up to 30 suggestions, moves or exclusions in the current preview.
 5. Pause your decks and click **Listen** on any incoming song to hear its blend with up to three seconds on each side. **Listen uses the master output**, so your audience and any active recording will hear it. Press Escape or **Stop listening** to return early. Your queue stays ready to edit.
-6. Click **Start queue**. Auto DJ rotates through A, B and C, reusing each deck after its track ends. It uses shorter fades when tempos or beat grids do not match reliably. The mix clock shows the next song. Stopping early or reaching the end restores the original decks paused.
+6. Choose **Live plays** from 1 to 8. Auto DJ plans the passes together, blending the final song into the opener at each return. The preview shows total time and track count. **Listen to return** auditions the first return on the master output. Fresh previews and reopened queues default to one play. Reordering tracks or changing the blend keeps the selected count.
+7. Click **Start queue**. Auto DJ rotates through A, B and C, reusing each deck after its track ends. It uses shorter fades when tempos or beat grids do not match reliably. The mix clock shows the current pass when repeating, the overall track number and the next song. Stopping early or reaching the end restores the original decks paused.
 
 The text request still builds repeating performances. Scheduled drops are available there because those sets use one tempo.
 
@@ -19,7 +20,7 @@ Run `npm run test:queue` for the six-track playback check. Set `DJ_QUEUE=1` with
 
 ## Export a queue to WAV
 
-Open **Assistant** and build or reopen a play-once queue. Choose **16-bit** or **24-bit** under **Offline WAV**. Set **Queue plays** from 1 to 8 to repeat the order in the exported file. Each repeat blends the last song into the opener. Check the combined duration, track count and estimated file size, then click **Export mix**. Live playback still runs once. Editing or reopening the preview resets the export count to one. The app writes a 44.1 kHz stereo WAV to **Music → DJ System** without starting playback. **Show file** reveals the WAV. Open **Recordings** to reuse it. The matching text file marks each incoming song's start.
+Open **Assistant** and build or reopen a queue. Choose **16-bit** or **24-bit** under **Offline WAV**. Set **Queue plays** from 1 to 8 to repeat the order in the exported file. Each repeat blends the last song into the opener. Check the combined duration, track count and estimated file size, then click **Export mix**. The export count is independent of **Live plays**. Editing or reopening the preview resets the export count to one. The app writes a 44.1 kHz stereo WAV to **Music → DJ System** without starting playback. **Show file** reveals the WAV. Open **Recordings** to reuse it. The matching text file marks each incoming song's start.
 
 The export follows the preview's track order, cues, speed adjustments, level trims, fades and bass swaps. It reduces the overall level when necessary to keep sample peaks at or below 97% of full scale. It uses neutral channel settings and excludes live mixer changes, the master compressor, effects and sampler. Use live recording to capture those.
 
