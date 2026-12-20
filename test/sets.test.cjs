@@ -41,3 +41,36 @@ test("recommend compatible tempo, harmonic key and similar energy", () => {
   assert.equal(nextTrack(a,options,keysClash).item, fit);
   assert.equal(nextTrack(a,[{...a,bpm:154},{...a,energy:0}],keysClash),null);
 });
+
+test("queue slots preserve order and cues across restarts without replacing deck sets", async t=>{
+  const dir=await fs.mkdtemp(path.join(require("node:os").tmpdir(),"queue-"));
+  t.after(()=>fs.rm(dir,{recursive:true}));
+  const file=path.join(dir,"local.wav");
+  await fs.writeFile(file,"music");
+  const store=setStore(dir);
+  const ref=store.register({kind:"file",filename:file});
+  const a={ref,title:"A",offset:3,bpm:128,cued:true,genre:"House",key:{root:1,minor:true}};
+  const b={...a,title:"B",offset:0,cued:false};
+  const state={limit:30,blend:8,tracks:[b,a,b]};
+  await store.save(1,{decks:[a,null,null],playlist:[],favorites:[]});
+  assert.equal(await store.hasQueue(1),false);
+  await store.saveQueue(1,state);
+  assert.equal(await store.hasQueue(1),true);
+  const fresh=setStore(dir);
+  const q=await fresh.openQueue(1);
+  assert.deepEqual(q.tracks,state.tracks);
+  assert.equal(q.sources,undefined);
+  assert.equal((await fresh.audio(ref)).bytes.toString(),"music");
+  assert.equal((await fresh.open(1)).decks[0].title,"A");
+  await assert.rejects(fresh.saveQueue(4,state));
+  await assert.rejects(fresh.saveQueue(1,{...state,blend:99}));
+  await assert.rejects(fresh.saveQueue(1,{...state,tracks:[a,{...b,ref:"missing"}]}));
+  await fresh.saveQueue(1,{...state,limit:10});
+  await fs.writeFile(path.join(dir,"queue-1.json"),"{");
+  const backup=await fresh.openQueue(1);
+  assert.ok(backup.recovered);
+  assert.equal(backup.limit,30);
+  await fs.unlink(file);
+  assert.deepEqual(await fresh.available([ref]),[false]);
+  await assert.rejects(fresh.saveQueue(1,state));
+});
