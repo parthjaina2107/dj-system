@@ -133,7 +133,7 @@ function installQueueExport(dialog,currentPlan) {
     sourcePlan=plan;
     exportPlan=null;
     if (group.hidden) return;
-    exportPlan=queueForExport(plan,Number(plays.value),Number($("queue-length").value),Number($("queue-blend").value));
+    exportPlan=queueForPlays(plan,Number(plays.value),Number($("queue-length").value),Number($("queue-blend").value));
     const seconds=Math.round(exportPlan.duration);
     const time=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
     const size=exportPlan.duration*exportRate*Number(bits.value)/4/1024/1024;

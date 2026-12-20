@@ -113,15 +113,36 @@ test("short auditions stay between adjacent overlaps",()=>{
 });
 
 test("export repeats blend into the opener without changing the live queue",()=>{
-  const {queueForExport}=require("../transitions.js");
+  const {queueForPlays}=require("../transitions.js");
   const plan=planQueue(songs.slice(0,3),30,8);
-  assert.equal(queueForExport(plan,1,30,8),plan);
-  const loop=queueForExport(plan,3,30,8);
+  assert.equal(queueForPlays(plan,1,30,8),plan);
+  const loop=queueForPlays(plan,3,30,8);
   assert.equal(loop.duration,9*30-8*4);
   assert.equal(loop.events[3].track,plan.events[0].track);
   assert.equal(loop.events[2].nextMix,loop.events[3].mix);
   assert.ok(loop.events[3].mix.sync);
   assert.equal(plan.events.length,3);
   assert.equal(plan.events.at(-1).nextMix,undefined);
-  for(const n of [0,1.5,9]) assert.throws(()=>queueForExport(plan,n,30,8));
+  for(const n of [0,1.5,9]) assert.throws(()=>queueForPlays(plan,n,30,8));
+});
+
+test("two-song live repeats rotate decks, keep cues and isolate the return blend",()=>{
+  const {queueForPlays,auditionQueue}=require("../transitions.js");
+  const opener={...songs[0],offset:5,cued:true};
+  const once=planQueue([opener,songs[1]],20,4);
+  const live=queueForPlays(once,8,20,4);
+  assert.equal(live.tracksPerPlay,2);
+  assert.equal(live.plays,8);
+  assert.equal(live.events.length,16);
+  assert.equal(live.duration,16*20-15*2);
+  for (const [i,e] of live.events.entries()) {
+    assert.equal(e.lane,i%3);
+    if (i%2===0) assert.equal(e.offset,5);
+    if (i>=3) assert.ok(e.start>live.events[i-3].end);
+  }
+  const clip=auditionQueue(live,2);
+  assert.deepEqual(clip.events.map(e=>e.track),[songs[1],opener]);
+  assert.equal(clip.events[1].mix.overlap,2);
+  assert.equal(live.events.at(-1).nextMix,undefined);
+  assert.throws(()=>queueForPlays(clip,2,20,4));
 });
