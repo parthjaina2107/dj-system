@@ -74,3 +74,32 @@ test("queue slots preserve order and cues across restarts without replacing deck
   assert.deepEqual(await fresh.available([ref]),[false]);
   await assert.rejects(fresh.saveQueue(1,state));
 });
+
+test("saved queues identify renamed files, duplicate uses and same-size replacements",async t=>{
+  const dir=await fs.mkdtemp(path.join(require("node:os").tmpdir(),"repair-"));
+  t.after(()=>fs.rm(dir,{recursive:true}));
+  const file=path.join(dir,"old.wav"), moved=path.join(dir,"new.wav");
+  await fs.writeFile(file,"song1");
+  const store=setStore(dir);
+  const ref=store.register({kind:"file",filename:file});
+  const item={ref,title:"Track",offset:0};
+  await store.saveQueue(1,{limit:0,blend:16,tracks:[item,item]});
+  assert.deepEqual((await store.openQueue(1)).issues,[]);
+  await fs.rename(file,moved);
+  const fresh=setStore(dir);
+  const missing=await fresh.openQueue(1);
+  const replacement=fresh.register({kind:"file",filename:moved});
+  const expected=await fresh.fingerprint(replacement);
+  assert.deepEqual(missing.issues,[{ref,expected,changed:false}]);
+  await fs.writeFile(file,"song2");
+  assert.deepEqual((await fresh.openQueue(1)).issues,[{ref,expected,changed:true}]);
+  assert.notEqual(await fresh.fingerprint(ref),expected);
+  assert.equal(await fresh.fingerprint("unknown"),null);
+  const slot=path.join(dir,"queue-1.json");
+  const legacy=JSON.parse(await fs.readFile(slot,"utf8"));
+  delete legacy.fingerprints;
+  await fs.writeFile(slot,JSON.stringify(legacy));
+  assert.deepEqual((await fresh.openQueue(1)).issues,[]);
+  await fs.unlink(file);
+  assert.deepEqual((await fresh.openQueue(1)).issues,[{ref,expected:undefined,changed:false}]);
+});

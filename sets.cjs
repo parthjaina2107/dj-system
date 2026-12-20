@@ -1,7 +1,8 @@
 "use strict";
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { createReadStream } = require("node:fs");
+const { createHash, randomUUID } = require("node:crypto");
 const { readEntry } = require("./playlists.cjs");
 
 function setStore(folder) {
@@ -16,6 +17,28 @@ function setStore(folder) {
     refs.set(id, source);
     return id;
   };
+  async function fingerprint(id) {
+    const source = refs.get(id);
+    if (source?.kind!=="file") return null;
+    try {
+      const stat = await fs.stat(source.filename);
+      if (!stat.isFile() || stat.size>256*1024**2) return null;
+      const hash = createHash("sha256");
+      for await (const chunk of createReadStream(source.filename)) hash.update(chunk);
+      return hash.digest("hex");
+    } catch { return null; }
+  }
+  async function openQueue(slot) {
+    const data = await open(slot,true);
+    const issues = [];
+    for (const ref of new Set(data.tracks.map(t=>t.ref))) {
+      const expected = data.fingerprints?.[ref];
+      const actual = await fingerprint(ref);
+      if (!actual || (expected && expected!==actual))
+        issues.push({ref, expected, changed:Boolean(actual)});
+    }
+    return {...data,issues};
+  }
   function filename(slot, queue=false) {
     if (![1,2,3].includes(slot)) throw Error("Invalid slot");
     return path.join(folder, (queue ? "queue-" : "set-") + slot + ".json");
@@ -26,6 +49,8 @@ function setStore(folder) {
       if (data.version!==1 || ![0,10,20,30,60].includes(data.limit) || ![4,8,16,32].includes(data.blend) ||
           !Array.isArray(data.tracks) || data.tracks.length<2 || !Array.isArray(data.sources)) throw Error("Invalid queue");
       const files = new Map(data.sources);
+      if (data.fingerprints!==undefined && data.tracks.some(t=>!/^[a-f0-9]{64}$/.test(data.fingerprints?.[t.ref])))
+        throw Error("Invalid file fingerprint");
       for (const t of data.tracks) {
         const source = files.get(t.ref);
         if (source?.kind!=="file" || !path.isAbsolute(source.filename) || typeof t.title!=="string" ||
@@ -55,10 +80,12 @@ function setStore(folder) {
     const ids = new Set((queue ? state.tracks : [...state.decks, ...state.playlist, ...state.favorites]).map(item => item?.ref).filter(Boolean));
     const sources = [...ids].filter(id => refs.has(id)).map(id => [id, refs.get(id)]);
     if (queue) {
-      for (const [,s] of sources) {
-        if (s.kind!=="file" || !(await fs.stat(s.filename)).isFile()) throw Error("Local audio required");
+      const fingerprints = {};
+      for (const [id] of sources) {
+        fingerprints[id] = await fingerprint(id);
+        if (!fingerprints[id]) throw Error("Local audio required");
       }
-      state = {limit:state.limit,blend:state.blend,tracks:state.tracks.map(
+      state = {fingerprints,limit:state.limit,blend:state.blend,tracks:state.tracks.map(
         ({ref,title,bpm,offset,cued,uncertain,genre,key})=>({ref,title,bpm,offset,cued,uncertain,genre,key}))};
     }
     const json = JSON.stringify({ ...state, version: 1, sources });
@@ -83,7 +110,7 @@ function setStore(folder) {
     }));
   }
   return { register, save, open, available,
-    saveQueue:(slot,state)=>save(slot,state,true), openQueue:slot=>open(slot,true),
+    saveQueue:(slot,state)=>save(slot,state,true), openQueue, fingerprint,
     hasQueue:async slot=>!!(await fs.stat(filename(slot,true)).catch(()=>null)), audio: id => readEntry({source:refs.get(id)}, new AbortController().signal) };
 }
 
@@ -96,6 +123,7 @@ function connectSets(window, isMixer) {
       switch (action) {
         case "local": return arg ? store.register({kind:"file", filename:arg}) : null;
         case "saveQueue": return await store.saveQueue(arg,state);
+        case "fingerprint": return await store.fingerprint(arg);
         case "openQueue": return await store.openQueue(arg);
         case "hasQueue": return await store.hasQueue(arg);
         case "save": return await store.save(arg, state);
