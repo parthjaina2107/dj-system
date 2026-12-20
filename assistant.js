@@ -1,14 +1,15 @@
 "use strict";
 
-function installAssistant({decks, context, busy, play, stop, drop}) {
+function installAssistant({analysisSamples, decks, context, busy, play, stop, drop}) {
   const $ = id => document.getElementById(id);
   const dialog = $("planner"), note = $("plan-note"), request = $("request");
   const inputs = $("plan-inputs"), output = $("plan-output");
   const tags = new WeakMap();
   const extras = [];
-  let order = [], prepared, loading = false;
+  let queueMode = false, order = [], prepared, loading = false;
   const duration = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   function invalidate() {
+    $("run-plan").textContent = "Start performance";
     prepared = null;
     output.replaceChildren();
     $("run-plan").disabled = true;
@@ -23,7 +24,8 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
   }
   function sources() {
     return decks.filter(d => d.track).map(d => ({
-      audio:d.track, letter:d.letter, bpm:d.bpm, offset:d.beatOrigin, cued:d.hasCue
+      audio:d.track, letter:d.letter, bpm:d.bpm, offset:d.beatOrigin, cued:d.hasCue,
+      key:d.musicalKey, uncertain:!d.manualBpm && d.track.beat?.uncertain
     })).concat(extras).map(t => ({...t, title:t.audio.title, stems:t.audio.stems,
       duration:t.audio.buffer.duration, ...tags.get(t.audio)}));
   }
@@ -46,8 +48,9 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
       bpm.placeholder = "BPM";
       bpm.setAttribute("aria-label","BPM for " + t.title);
       bpm.value = t.bpm ? Math.round(t.bpm*10)/10 : "";
-      genre.oninput = bpm.oninput = () => {
-        tags.set(t.audio,{genre:genre.value, bpm:bpm.valueAsNumber || null});
+      genre.oninput = bpm.oninput = event => {
+        tags.set(t.audio,{genre:genre.value, bpm:bpm.valueAsNumber || null,
+          uncertain:event.target===bpm ? false : (tags.get(t.audio)?.uncertain ?? t.uncertain)});
         invalidate();
       };
       row.append(title,genre,bpm);
@@ -64,15 +67,21 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
     output.replaceChildren();
     $("run-plan").disabled = true;
     try {
-      const command = PerformancePlan.parse(request.value);
-      if (command.delay) throw Error("Use the drop control during a performance.");
-      const plan = PerformancePlan.timeline(command,order);
+      const command = queueMode ? null : PerformancePlan.parse(request.value);
+      if (command?.delay) throw Error("Use the drop control during a performance.");
+      const build = list => queueMode
+        ? planQueue(list,Number($("queue-length").value),Number($("queue-blend").value))
+        : PerformancePlan.timeline(command,list);
+      const plan = build(order);
+      $("run-plan").textContent = queueMode ? "Start queue" : "Start performance";
       for (const [i,t] of order.entries()) {
         const row = document.createElement("div");
         const label = document.createElement("span");
         const e = plan.events[i];
         label.textContent = duration(e.start) + " · " + "ABC"[e.lane] + " · " + t.title +
           (e.part === "full" ? "" : " · " + e.part);
+        if (plan.queue && e.mix) label.textContent += e.mix.sync ? " · Beat sync" : " · Short fade";
+        label.title = label.textContent;
         row.append(label);
         const move = delta => {
           const j = i+delta;
@@ -83,7 +92,7 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
         if (i+1 < order.length && !plan.layered) row.append(button("↓","Move later",()=>move(1)));
         if (!plan.layered && order.length>1) row.append(button("×","Exclude from sequence",()=>{
           const remaining = order.filter(x=>x!==t);
-          try { PerformancePlan.timeline(command,remaining); }
+          try { build(remaining); }
           catch (err) { note.textContent = err.message; return; }
           order = remaining;
           preview();
@@ -91,7 +100,8 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
         output.append(row);
       }
       const loose = order.some(t => !t.bpm || Math.abs(plan.bpm/t.bpm-1)>0.25);
-      note.textContent = duration(plan.duration) + " · " + plan.bpm + " BPM · " + command.energy +
+      note.textContent = queueMode ? duration(plan.duration) + " · " + order.length + " tracks · Play once"
+        : duration(plan.duration) + " · " + plan.bpm + " BPM · " + command.energy +
         (plan.layered ? " · Layered stems" : " · " + plan.events.length + " sections · Order repeats") +
         (loose ? " · Some tracks will run at original speed without beat sync." : "");
       prepared = plan;
@@ -108,6 +118,15 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
     dialog.showModal();
   };
   $("close-plan").onclick = () => dialog.close();
+  $("queue-preview").onclick = () => {
+    if (loading) { note.textContent = "Wait for queued files to finish loading."; return; }
+    queueMode = true;
+    order = sources();
+    preview();
+  };
+  $("queue-length").onchange = $("queue-blend").onchange = () => {
+    if (prepared?.queue) preview();
+  };
   request.oninput = invalidate;
   $("plan-form").onsubmit = event => {
     event.preventDefault();
@@ -116,6 +135,7 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
       if (loading) throw Error("Wait for queued files to finish loading.");
       const command = PerformancePlan.parse(request.value);
       if (command.delay) throw Error("Schedule drops in the live set controls.");
+      queueMode = false;
       order = PerformancePlan.select(command,sources());
       preview();
     } catch (err) { note.textContent = err.message; }
@@ -135,8 +155,19 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
         const buffer = await context().decodeAudioData(bytes);
         const used = extras.reduce((n,t)=>n+t.audio.buffer.length*t.audio.buffer.numberOfChannels*4,0);
         if (used + buffer.length*buffer.numberOfChannels*4 > 512*1024**2) throw Error("Queue exceeds 512 MiB of decoded audio.");
-        const beat = estimateBeat(buffer);
-        extras.push({audio:{buffer,title:file.name,subtitle:"Performance queue",beat},
+        const analysis = await new Promise(resolve => {
+          let worker;
+          const done = result => { worker?.terminate(); resolve(result); };
+          try {
+            worker = new Worker("analysis-worker.js");
+            worker.onmessage = e => done(e.data);
+            worker.onerror = () => done(null);
+            const samples = analysisSamples(buffer);
+            worker.postMessage({samples,sampleRate:buffer.sampleRate},[samples.buffer]);
+          } catch { done(null); }
+        });
+        const beat = analysis?.beat ?? estimateBeat(buffer);
+        extras.push({audio:{buffer,title:file.name,subtitle:"Performance queue",beat,analysis}, uncertain:beat?.uncertain,
           offset:beat?.offset || 0, bpm:beat?.bpm});
       }
     } catch (err) { failure = "Could not add all files. " + err.message; }
@@ -154,6 +185,7 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
     try {
       await play(plan);
       dialog.close();
+      $("drop-form").hidden = Boolean(plan.queue);
       $("live-plan").hidden = false;
     } catch (err) {
       note.textContent = err.message;
@@ -174,7 +206,8 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
       const index = events.findLastIndex(e=>e.start<=elapsed);
       const current = events[index];
       const label = (layered ? "Stem layers" : (index+1) + "/" + events.length + " · " + current.track.title) +
-        " · " + duration(elapsed) + " / " + duration(total);
+        " · " + duration(elapsed) + " / " + duration(total) +
+        (set.performance.queue && events[index+1] ? " · Next " + events[index+1].track.title : "");
       if ($("plan-clock").textContent !== label) $("plan-clock").textContent = label;
       if (set.drop && now >= set.drop.time) {
         $("drop-note").textContent = "Dropped on beat " + set.drop.index;
@@ -183,6 +216,7 @@ function installAssistant({decks, context, busy, play, stop, drop}) {
       }
     },
     end() {
+      $("drop-form").hidden = false;
       $("live-plan").hidden = true;
       $("cancel-drop").hidden = true;
       $("drop-note").textContent = "";

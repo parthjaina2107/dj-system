@@ -46,16 +46,28 @@ app.whenReady().then(async()=>{
     await wait("!$('#music-picker').open");
     console.log("Loaded deck "+"ABC"[i]);
   }
-  web.debugger.detach();
   await wait("!$('#auto-dj').disabled");
+  const queue=process.env.DJ_QUEUE==="1";
+  if (queue) {
+    await js("$('#assistant').click()");
+    await wait("$('#planner').open");
+    const input=await cmd("querySelector",{nodeId:root.nodeId,selector:"#queue-files"});
+    await cmd("setFileInputFiles",{nodeId:input.nodeId,files:[files[0]]});
+    await wait("document.querySelectorAll('#plan-inputs > div').length===4");
+    await js("choose('#queue-length','10');$('#queue-preview').click()");
+    assert.equal(await js("document.querySelectorAll('#plan-output > div').length"),4);
+    console.log(await js("$('#plan-note').textContent"));
+  }
+  web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));
   await js(`window.live=new Set();window.peaks=0;
     window.watch=setInterval(()=>{
       document.querySelectorAll(".deck").forEach((d,i)=>{if(d.dataset.playing==="true")live.add(i)});
       if(/\\d/.test($("#meter-value").textContent))peaks++;
     },100);
-    $("#auto-dj").click()`);
+    $("${queue ? "#run-plan" : "#auto-dj"}").click()`);
   await wait("$('#auto-dj').getAttribute('aria-pressed')==='true'");
+  if (queue) await wait("$('#plan-clock').textContent.includes('4/4')",45000);
   await wait("$('#status').textContent.includes('finished')",40000);
   const stats=await js("clearInterval(watch);({decks:live.size,peaks,paused:![...document.querySelectorAll('.deck')].some(d=>d.dataset.playing==='true')})");
   console.log(stats);

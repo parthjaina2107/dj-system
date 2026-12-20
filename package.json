@@ -18,6 +18,7 @@
     "test:capture": "electron checks/capture.cjs",
     "test:long": "node checks/long-take.cjs",
     "test:sets": "electron checks/sets.cjs && electron checks/reopen.cjs",
+    "test:queue": "electron checks/performance.cjs --queue",
     "test:performance": "electron checks/performance.cjs",
     "test:pads": "electron checks/pads.cjs",
     "test:effects": "electron checks/effects.cjs",

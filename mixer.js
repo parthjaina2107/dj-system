@@ -530,20 +530,7 @@
         this.worker = new Worker("analysis-worker.js");
         this.worker.onmessage = event => finish(event.data);
         this.worker.onerror = () => finish(null);
-        // Prefer the stronger channel when a stereo recording is panned hard.
-        let strongest = 0;
-        let channel = 0;
-        const stride = Math.max(1, Math.floor(buffer.length / 16384));
-        for (let i = 0; i < Math.min(2, buffer.numberOfChannels); i++) {
-          const data = buffer.getChannelData(i);
-          let power = 0;
-          for (let frame = 0; frame < data.length; frame += stride) power += data[frame] ** 2;
-          if (power > strongest) {
-            channel = i;
-            strongest = power;
-          }
-        }
-        const samples = buffer.getChannelData(channel).slice();
+        const samples = analysisSamples(buffer);
         this.worker.postMessage({ samples, sampleRate: buffer.sampleRate }, [samples.buffer]);
       } catch {
         finish(null);
@@ -1064,8 +1051,16 @@
     const reference = decks[0];
     let beat = -1;
     if (autoSet?.mashup) {
-      const elapsed = audio.context.currentTime - autoSet.origin;
-      if (elapsed >= 0) beat = Math.floor(elapsed * autoSet.tempo / 60) % beatLights.length;
+      let elapsed = audio.context.currentTime - autoSet.origin;
+      if (autoSet.performance?.queue && elapsed>=0) {
+        const event = autoSet.performance.events.findLast(e=>e.start<=elapsed);
+        if (autoSet.tempo!==event.bpm) {
+          autoSet.tempo=event.bpm;
+          updateStageBpm();
+        }
+        elapsed -= event.start + ((event.track.offset || 0)-event.offset)/event.rate;
+      }
+      if (elapsed >= 0 && autoSet.tempo) beat = Math.floor(elapsed * autoSet.tempo / 60) % beatLights.length;
     } else if (reference.voice && reference.bpm) {
       const position = reference.positionAt(audio.context.currentTime) - reference.beatOrigin;
       if (position >= 0) beat = Math.floor(position * reference.bpm / 60) % beatLights.length;
@@ -1193,6 +1188,7 @@
         const next = autoSet.filter(item => item.start > audio.context.currentTime).sort((a,b) => a.start-b.start)[0];
         const remaining = next && Math.ceil(next.start - audio.context.currentTime);
         const label = next ? `Next · Deck ${next.deck.letter} in ${remaining}s`
+          : autoSet.performance?.queue ? "Auto DJ queue · "+active
           : autoSet.mashup ? `Mashup · ${active} · ${Math.round(autoSet.tempo)} BPM`
           : `Closing deck · ${autoSet.at(-1).deck.letter}`;
         if (stageStatusLabel.textContent !== label) stageStatusLabel.textContent = label;
@@ -1591,41 +1587,45 @@
     const now=audio.context.currentTime;
     for (const [i,step] of items.entries()) {
       const deck=loaded[step.index];
-      const {offset,rate,length,trim,mix}=step;
+      const {mix}=step;
       const start=when+step.start, end=when+step.end;
       deck.pause(now);
       set.push({deck,start,end,mix,originalRate:deck.rate});
-      deck.setRate(rate);
-      const fader=deck.channel.fader.gain;
-      fader.cancelScheduledValues(now);
-      fader.setValueAtTime(1,now);
-      deck.startVoice(start,offset,Math.min(deck.duration,offset+length*rate));
-      deck.voice.source.loop=false;
-      // Schedule on each voice so restoring manual faders cannot unmute a pending entry.
-      const gain=deck.voice.envelope.gain;
-      gain.cancelScheduledValues(start);
-      gain.setValueAtTime(0,start);
-      const next=items[i+1]?.mix;
-      if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
-      else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
-      if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
-      else {
-        gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
-        gain.linearRampToValueAtTime(0,end);
-      }
-      const low=deck.channel.low.gain;
-      const base=deck.ui.low.valueAsNumber;
-      low.cancelScheduledValues(now);
-      low.setValueAtTime(base,now);
-      if (mix?.bassSwap) {
-        low.setValueAtTime(base-9,start);
-        low.setValueAtTime(base-9,start+mix.overlap*0.25);
-        low.linearRampToValueAtTime(base,start+mix.overlap*0.5);
-      }
-      if (next?.bassSwap) {
-        low.setValueAtTime(base,end-next.overlap*0.5);
-        low.linearRampToValueAtTime(base-9,end-next.overlap*0.25);
-      }
+      scheduleHandoff(deck,step,items[i+1]?.mix,start,end,now);
+    }
+  }
+
+  function scheduleHandoff(deck,step,next,start,end,now) {
+    const {offset,rate,length,trim,mix}=step;
+    deck.setRate(rate);
+    const fader=deck.channel.fader.gain;
+    fader.cancelScheduledValues(now);
+    fader.setValueAtTime(1,now);
+    deck.startVoice(start,offset,Math.min(deck.duration,offset+length*rate));
+    deck.voice.source.loop=false;
+    // Schedule on each voice so restoring manual faders cannot unmute a pending entry.
+    const gain=deck.voice.envelope.gain;
+    gain.cancelScheduledValues(start);
+    gain.setValueAtTime(0,start);
+    if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
+    else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
+    if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
+    else {
+      gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
+      gain.linearRampToValueAtTime(0,end);
+    }
+    const low=deck.channel.low.gain;
+    const base=deck.ui.low.valueAsNumber;
+    low.cancelScheduledValues(now);
+    low.setValueAtTime(base,now);
+    if (mix?.bassSwap) {
+      low.setValueAtTime(base-9,start);
+      low.setValueAtTime(base-9,start+mix.overlap*0.25);
+      low.linearRampToValueAtTime(base,start+mix.overlap*0.5);
+    }
+    if (next?.bassSwap) {
+      low.setValueAtTime(base,end-next.overlap*0.5);
+      low.linearRampToValueAtTime(base-9,end-next.overlap*0.25);
     }
   }
 
@@ -1760,7 +1760,7 @@
     }
   });
 
-  const assistant = installAssistant({
+  const assistant = installAssistant({analysisSamples,
     decks, context: () => getAudio().context,
     busy: () => Boolean(autoSet || startingSet || stemJob || decks.some(d => d.loading || d.worker)),
     play: startPerformance, stop: () => { if (autoSet?.performance) finishSet(false); },
@@ -1814,6 +1814,23 @@
     deck.renderPosition();
   }
 
+  function analysisSamples(buffer) {
+    // Prefer the stronger channel when a stereo recording is panned hard.
+    let strongest = 0;
+    let channel = 0;
+    const stride = Math.max(1, Math.floor(buffer.length / 16384));
+    for (let i = 0; i < Math.min(2, buffer.numberOfChannels); i++) {
+      const data = buffer.getChannelData(i);
+      let power = 0;
+      for (let frame = 0; frame < data.length; frame += stride) power += data[frame] ** 2;
+      if (power > strongest) {
+        channel = i;
+        strongest = power;
+      }
+    }
+    return buffer.getChannelData(channel).slice();
+  }
+
   async function startPerformance(plan) {
     const { context } = getAudio();
     await context.resume();
@@ -1847,8 +1864,12 @@
       if (!peaks.has(t.audio)) peaks.set(t.audio,waveformPeaks(t.audio.buffer));
       showSource(deck,{track:t.audio,peaks:peaks.get(t.audio),cue:t.offset,hasCue:t.cued,
         manualBpm:t.bpm,position:step.offset,loop:false});
-      deck.setRate(step.rate);
       set[lane].start = start;
+      if (plan.queue) {
+        scheduleHandoff(deck,step,step.nextMix,start,end,context.currentTime);
+        return;
+      }
+      deck.setRate(step.rate);
       const phrase = {start:0,offset:step.offset,length:step.length,
         performanceBuffer:step.part === "full" ? t.audio.buffer : t.stems[step.part]};
       deck.startVoice(start,step.offset,t.duration,phrase,end);

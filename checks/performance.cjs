@@ -2,7 +2,7 @@
 const {app,BrowserWindow} = require("electron");
 const path = require("node:path");
 
-async function test(full) {
+async function test(full,queue) {
   const $ = s => document.querySelector(s);
   const wait = async (condition,timeout=6000) => {
     const end = performance.now()+timeout;
@@ -18,7 +18,7 @@ async function test(full) {
     createAnalyser() { return meter=super.createAnalyser(); }
     createBufferSource() { starts++; return super.createBufferSource(); }
     async decodeAudioData() {
-      const buffer = this.createBuffer(1,this.sampleRate*10,this.sampleRate);
+      const buffer = this.createBuffer(1,this.sampleRate*(queue ? 3 : 10),this.sampleRate);
       for (let i=0;i<buffer.length;i++) buffer.getChannelData(0)[i]=0.09*Math.sin(2*Math.PI*i*220/this.sampleRate);
       return buffer;
     }
@@ -36,11 +36,40 @@ async function test(full) {
   $("#assistant").click();
   const dt = new DataTransfer();
   dt.items.add(new File(["2"],"extra.wav",{type:"audio/wav"}));
+  if (queue) for (const i of [2,3]) dt.items.add(new File(["2"],"extra"+i+".wav",{type:"audio/wav"}));
   $("#queue-files").files=dt.files;
   $("#queue-files").dispatchEvent(new Event("change"));
   await wait(()=>!$("#queue-files").disabled);
   const tags=[...document.querySelectorAll("#plan-inputs input")];
   tags.forEach((el,i)=>{ el.value= i%2 ? "120" : i%4 ? "EDM":"Bollywood"; el.dispatchEvent(new Event("input")); });
+  if (queue) {
+    const restored=()=>decks.every((d,i)=>d.querySelector("[data-part=title]").textContent==="song"+i);
+    $("#queue-preview").click();
+    if (!$("#plan-note").textContent.includes("6 tracks") || starts) throw Error($("#plan-note").textContent);
+    $("#plan-output button").click();
+    $("#queue-blend").value="8";
+    $("#queue-blend").dispatchEvent(new Event("change"));
+    if (!$("#plan-output span").textContent.includes("song1")) throw Error("Queue order lost");
+    $("#run-plan").click();
+    await wait(()=>!$("#live-plan").hidden);
+    if (!$("#drop-form").hidden || starts!==3) throw Error("Wrong queue controls or sources");
+    await wait(()=>$("#plan-clock").textContent.includes("4/6"),10000);
+    const data=new Float32Array(2048);
+    meter.getFloatTimeDomainData(data);
+    if (Math.max(...data)<0.005) throw Error("Silent handoff");
+    await wait(()=>$("#plan-clock").textContent.includes("6/6"),9000);
+    await wait(()=>$("#live-plan").hidden);
+    if (!restored() || starts!==6 || $("#decks").inert) throw Error("Incomplete queue "+starts);
+    $("#assistant").click();
+    $("#queue-preview").click();
+    $("#run-plan").click();
+    await wait(()=>!$("#live-plan").hidden);
+    $("#stop-plan").click();
+    await new Promise(resolve=>setTimeout(resolve,400));
+    meter.getFloatTimeDomainData(data);
+    if (!restored() || !$("#live-plan").hidden || Math.max(...data)>0.0001) throw Error("Queue stop failed");
+    return "Six tracks, rotation, signal, completion, restart and stop passed";
+  }
   function preview(text) {
     $("#request").value=text;
     $("#plan-form").requestSubmit();
@@ -114,7 +143,8 @@ app.whenReady().then(async()=>{
   w.webContents.setAudioMuted(true);
   await w.loadFile(path.resolve("index.html"));
   const full = process.argv.includes("--full");
-  const result = await w.webContents.executeJavaScript("("+test.toString()+")("+full+")",true);
-  console.log(full ? "Full 15-minute performance" : "Last-second stop",result);
+  const queue = process.argv.includes("--queue");
+  const result = await w.webContents.executeJavaScript("("+test.toString()+")("+full+","+queue+")",true);
+  console.log(queue ? "Queue" : full ? "Full 15-minute performance" : "Last-second stop",result);
   app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});

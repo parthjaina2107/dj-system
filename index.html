@@ -556,6 +556,12 @@
     <datalist id="styles"></datalist>
     <div id="plan-inputs"></div>
     <p>Tag genres and check BPM. Tempo changes affect pitch. Extra files stay in memory for this session.</p>
+    <div id="queue-options">
+      <strong>Play once</strong>
+      <label>Length <select id="queue-length"><option value="0">Full tracks</option><option value="10">10s</option><option value="20">20s</option><option value="30">30s</option><option value="60">60s</option></select></label>
+      <label>Blend <select id="queue-blend"><option>4</option><option>8</option><option selected>16</option><option>32</option></select> beats</label>
+      <button id="queue-preview">Preview queue</button>
+    </div>
     <div id="plan-output"></div>
     <p id="plan-note" role="status"></p>
     <button id="run-plan" disabled>Start performance</button>
