@@ -105,10 +105,11 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
     const sync=certain && ratio!=null && ratio>=0.92 && ratio<=1.08;
     const rate=sync ? ratio : track.rate;
     const bpm=sync ? prev.bpm : track.bpm ? track.bpm*rate : null;
-    const offset=pickEntry(track,limit*rate);
+    const cap=track.queueLength ?? limit;
+    const offset=pickEntry(track,cap*rate);
     const available=(track.duration-offset)/rate;
     if (!(available>=0.1)) throw Error("Deck "+track.letter+" needs at least 0.1 s after its cue.");
-    const length=Math.min(available,limit||available);
+    const length=Math.min(available,cap||available);
     const item={index:track.index,rate,bpm,offset,length,start:0,uncertain:track.uncertain,
       key:track.key,level:sectionStats(track,offset,length*rate)?.level,trim:1};
     if (prev) {
@@ -152,10 +153,13 @@ function planQueue(sources, limit=0, blendBeats=16) {
   if (![0,10,20,30,60].includes(limit)) throw Error("Choose a valid track length.");
   const tracks=sources.map((t,i)=>{
     if (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)) throw Error("Check BPM for "+t.title);
-    if (!Number.isFinite(t.duration) || t.duration-(t.cued ? t.offset : 0)<1)
+    const cue=t.queueCue ?? (t.cued ? t.offset : 0);
+    if (t.queueLength!=null && (!Number.isFinite(t.queueLength) || (t.queueLength!==0 && t.queueLength<1)))
+      throw Error("Choose at least one second or full length for "+t.title);
+    if (!Number.isFinite(cue) || cue<0 || !Number.isFinite(t.duration) || t.duration-cue<1)
       throw Error("Leave at least one second after the cue for "+t.title);
     return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.duration,
-      beatOrigin:t.offset, hasCue:t.cued, cue:t.offset, uncertain:t.uncertain,
+      beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueLength, uncertain:t.uncertain,
       analysis:t.audio.analysis, key:t.key || t.audio.analysis?.key};
   });
   const items=planSequence(tracks,limit,false,blendBeats);

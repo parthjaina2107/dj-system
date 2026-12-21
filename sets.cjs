@@ -56,6 +56,8 @@ function setStore(folder) {
       for (const t of data.tracks) {
         const source = files.get(t.ref);
         if (source?.kind!=="file" || !path.isAbsolute(source.filename) || typeof t.title!=="string" ||
+            (t.queueCue!=null && (!Number.isFinite(t.queueCue) || t.queueCue<0)) ||
+            (t.queueLength!=null && (!Number.isFinite(t.queueLength) || (t.queueLength!==0 && t.queueLength<1))) ||
             !Number.isFinite(t.offset) || t.offset<0 || (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)))
           throw Error("Invalid queue track");
       }
@@ -88,7 +90,7 @@ function setStore(folder) {
         if (!fingerprints[id]) throw Error("Local audio required");
       }
       state = {fingerprints,limit:state.limit,blend:state.blend,tracks:state.tracks.map(
-        ({ref,title,bpm,offset,cued,uncertain,genre,key})=>({ref,title,bpm,offset,cued,uncertain,genre,key}))};
+        ({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength})=>({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength}))};
     }
     const json = JSON.stringify({ ...state, version: 1, sources });
     await fs.mkdir(folder, {recursive:true});

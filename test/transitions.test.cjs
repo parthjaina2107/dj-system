@@ -146,3 +146,16 @@ test("two-song live repeats rotate decks, keep cues and isolate the return blend
   assert.equal(live.events.at(-1).nextMix,undefined);
   assert.throws(()=>queueForPlays(clip,2,20,4));
 });
+
+test("queue overrides follow the track across repeats, respect zero and cap at available audio",()=>{
+  const {queueForPlays}=require("../transitions.js");
+  const a={...songs[0],offset:20,cued:true,queueCue:0,queueLength:0};
+  const b={...songs[1],queueCue:12.5,queueLength:6.25};
+  const c={...songs[2],queueCue:56};
+  const plan=planQueue([a,b,c],10);
+  assert.deepEqual(queueForPlays(plan,2,10,16).events.map(e=>[e.offset,e.length]),
+    [[0,60],[12.5,6.25],[56,4],[0,60],[12.5,6.25],[56,4]]);
+  assert.equal(a.offset,20);
+  for(const queueCue of [-1,NaN,59.01]) assert.throws(()=>planQueue([a,{...b,queueCue}]));
+  for(const queueLength of [0.5,-1,Infinity]) assert.throws(()=>planQueue([a,{...b,queueLength}]));
+});
