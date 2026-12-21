@@ -1058,7 +1058,7 @@
           autoSet.tempo=event.bpm;
           updateStageBpm();
         }
-        elapsed -= event.start + ((event.track.offset || 0)-event.offset)/event.rate;
+        elapsed -= event.start + ((event.track.queueCue ?? event.track.offset ?? 0)-event.offset)/event.rate;
       }
       if (elapsed >= 0 && autoSet.tempo) beat = Math.floor(elapsed * autoSet.tempo / 60) % beatLights.length;
     } else if (reference.voice && reference.bpm) {
@@ -1832,7 +1832,8 @@
         return;
       }
       if (!peaks.has(t.audio)) peaks.set(t.audio,waveformPeaks(t.audio.buffer));
-      showSource(deck,{track:t.audio,peaks:peaks.get(t.audio),cue:t.offset,hasCue:t.cued,
+      showSource(deck,{track:t.audio,peaks:peaks.get(t.audio),cue:plan.queue ? t.queueCue ?? t.offset : t.offset,
+        hasCue:(plan.queue && t.queueCue!=null) || t.cued,
         manualBpm:t.bpm,position:step.offset,loop:false});
       set[lane].start = start;
       if (plan.queue) {

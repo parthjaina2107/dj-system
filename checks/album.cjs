@@ -64,7 +64,12 @@ app.whenReady().then(async()=>{
     await wait("!$('#listening').hidden && !$('#stop-listening').disabled");
     await wait("$('#listening').hidden && !$('#run-plan').disabled");
     console.log("Transition audition completed");
-    const labels="Array.from(document.querySelectorAll('#plan-output span'),el=>el.textContent)";
+    await js(`$("#plan-output .timing").click();
+      $("#timing-cue").value="15.5";
+      $("#timing-length").value="12";
+      $("#timing-apply").click()`);
+    assert.equal(await js("$('#plan-output span').dataset.timing"),"From 15.50s · Play 12.00s");
+    const labels="Array.from(document.querySelectorAll('#plan-output span'),el=>el.textContent+el.dataset.timing)";
     const original=await js(labels);
     await js("$('#save-queue').click()");
     await wait("!$('#planner-body').inert");

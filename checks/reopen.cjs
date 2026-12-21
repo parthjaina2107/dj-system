@@ -63,10 +63,25 @@ app.whenReady().then(async () => {
     $("#queue-blend").value="8";
     $("#queue-preview").click();
     $("#plan-output button").click();
+    $("#plan-output .timing").click();
+    $("#timing-cue").value="0.5";
+    $("#timing-length").value="0.25";
+    $("#timing-apply").click();
+    if(!$("#track-timing").open || !$("#timing-error").textContent) throw Error("Invalid length accepted");
+    $("#timing-length").value="2.5";
+    $("#timing-apply").click();
+    const checkTiming=()=>$("#plan-output span").dataset.timing==="From 0.50s · Play 2.50s";
+    if(!checkTiming()) throw Error("Edit failed");
+    $("#plan-output .timing").click();
+    $("#timing-reset").click();
+    if(checkTiming()) throw Error("Reset failed");
+    $("#undo-order").click();
+    if(!checkTiming()) throw Error("Undo failed");
     $("#save-queue").click();
     await wait(()=>$("#queue-message").textContent.includes("Saved 2"));
   })()`);
   const saved=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(saved.tracks[0].queueCue!==0.5 || saved.tracks[0].queueLength!==2.5) throw Error("Missing queue timing");
   if(saved.tracks[1].title!=="Cold start" || saved.tracks[1].offset!==1 || saved.tracks[1].bpm!==124)
     throw Error("Lost deck metadata");
   await win.loadFile(path.resolve("index.html"));
@@ -78,6 +93,7 @@ app.whenReady().then(async () => {
     if($("#queue-length").value!=="20" || $("#queue-blend").value!=="8" || $("#run-plan").disabled ||
        !$("#plan-output > div:last-child span").textContent.includes("Cold start") ||
        $(".deck[data-loaded=true]") || !$("#live-plan").hidden) throw Error("Incorrect queue restore");
+    if($("#plan-output span").dataset.timing!=="From 0.50s · Play 2.50s") throw Error("Lost saved timing");
     $("#export-wav").click();
     $("#cancel-render").click();
     await wait(()=>!$("#dismiss-render").hidden);
@@ -103,7 +119,7 @@ app.whenReady().then(async () => {
   if (outputs.length!==2) throw Error("Unexpected outputs "+outputs);
   const wav=fs.readFileSync(path.join(rendered,outputs.find(n=>n.endsWith(".wav"))));
   if(wav.readUInt16LE(34)!==24 || wav.readUInt32LE(24)!==44100 ||
-      wav.length<13*44100*6 || wav.length>18*44100*6+44 || !wav.readIntLE(44+44100*6,3))
+      wav.length<10*44100*6 || wav.length>=13*44100*6+44 || !wav.readIntLE(44+44100*6,3))
     throw Error("Bad 24-bit export "+wav.length);
   const labels=fs.readFileSync(path.join(rendered,outputs.find(n=>n.endsWith(".txt"))),"utf8");
   if (labels.trim().split("\n").length!==3) throw Error("Missing repeat markers");
@@ -147,6 +163,7 @@ app.whenReady().then(async () => {
       throw Error($("#queue-message").textContent);
     $("#save-queue").click();wait(()=>$("#queue-message").textContent.includes("Saved 2"))`);
   const fixed=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(fixed.tracks[0].queueCue!==0.5 || fixed.tracks[0].queueLength!==2.5) throw Error("Repair lost timing");
   if(fixed.issues.length || fixed.tracks[1].offset!==1 || fixed.tracks[0].ref!==fixed.tracks[1].ref)
     throw Error("Repair failed to preserve duplicate cues");
   const slot=path.join(dir,"sets","queue-1.json");

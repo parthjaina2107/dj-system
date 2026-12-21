@@ -142,6 +142,35 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     }
     invalidate();
   }
+  const timing=$("track-timing"), cue=$("timing-cue"), length=$("timing-length");
+  function timingLabel(e) {
+    return "From " + e.offset.toFixed(2) + "s · Play " + e.length.toFixed(2) + "s";
+  }
+  function editTiming(i) {
+    const t=order[i];
+    $("timing-title").textContent=t.title;
+    $("timing-current").textContent="Song " + t.duration.toFixed(2) + "s · " + timingLabel(prepared.events[i]);
+    $("timing-error").textContent="";
+    cue.max=t.duration-1;
+    cue.value=t.queueCue ?? "";
+    length.value=t.queueLength ?? "";
+    $("timing-form").onsubmit=event=>{
+      event.preventDefault();
+      const updated={...t,queueCue:cue.value==="" ? undefined : cue.valueAsNumber,
+        queueLength:length.value==="" ? undefined : length.valueAsNumber};
+      const list=order.slice();
+      list[i]=updated;
+      try { planQueue(list,Number($("queue-length").value),Number($("queue-blend").value)); }
+      catch(err) { $("timing-error").textContent=err.message; return; }
+      remember();
+      order=list;
+      timing.close();
+      preview();
+    };
+    timing.showModal();
+  }
+  $("timing-cancel").onclick=()=>timing.close();
+  $("timing-reset").onclick=()=>{ cue.value=length.value=""; $("timing-form").requestSubmit(); };
   function preview() {
     livePlan = null;
     $("live-options").hidden = true;
@@ -199,6 +228,13 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
           order = remaining;
           preview();
         }));
+        if (plan.queue) {
+          label.dataset.timing=timingLabel(e);
+          const edit=button("Timing","Edit start and play length for " + t.title,()=>editTiming(i));
+          edit.className=t.queueCue!=null || t.queueLength!=null ? "timing timing-edited" : "timing";
+          edit.setAttribute("aria-label",edit.title);
+          row.append(edit);
+        }
         output.append(row);
       }
       const loose = order.some(t => !t.bpm || Math.abs(plan.bpm/t.bpm-1)>0.25);
@@ -347,8 +383,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   }
   $("save-queue").onclick = ()=>accessQueue(async id=>{
     if (!prepared?.queue) return;
-    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key})=>
-      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key}));
+    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength})=>
+      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueLength}));
     const available = await api("available",tracks.map(t=>t.ref));
     const missing = tracks.find((_,i)=>!available?.[i]);
     if (missing) throw Error("Save requires local files. Check " + missing.title);

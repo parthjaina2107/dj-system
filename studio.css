@@ -488,6 +488,18 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #sets-dialog :is(#sets-decks,#sets-favorites) { font-size:14px; }
 @media(max-width:900px) { .titlebar-content { gap:5px; padding-inline:8px; } .take-tools button { padding-inline:7px; } }
 
+#track-timing { width:min(410px,90vw); padding:24px; color:white; background:linear-gradient(145deg,#403e79,#17152f); border:1px solid #ffffff45; border-radius:20px; }
+#track-timing::backdrop { background:#0a0928a8; }
+#track-timing h3 { margin:0; overflow-wrap:anywhere; }
+#track-timing label, #track-timing p { display:block; font-size:13px; color:#dedafa; line-height:1.5; }
+#track-timing input { display:block; width:100%; box-sizing:border-box; margin:5px 0 14px; padding:10px; color:white; background:#17152f; border:1px solid #ffffff45; border-radius:9px; }
+#track-timing footer { display:flex; justify-content:flex-end; gap:8px; }
+#track-timing button { padding:9px 12px; }
+#timing-reset { margin-right:auto; }
+#timing-apply { background:#6950ce; }
+#track-timing #timing-error { color:#ffc6cb; }
+#plan-output span[data-timing]::after { display:block; content:attr(data-timing); font-size:12px; margin-top:4px; color:#bcfff2; }
+#planner .timing-edited { background:#37526c; color:#bcfff2; }
 #planner { width:min(620px,92vw); max-height:85vh; padding:24px; color:white; border-radius:22px; border:1px solid #ffffff45; background:linear-gradient(145deg,#403e79,#17152f); }
 #planner header, #planner form, #plan-inputs > div, #plan-output > div, #live-plan:not([hidden]), #drop-form:not([hidden]) { display:flex; gap:8px; align-items:center; }
 #planner header { justify-content:space-between; margin:10px 0; }

@@ -546,6 +546,25 @@
     <div id="sets-favorites"></div>
     <input type="file" accept="audio/*" id="sets-relink" hidden>
   </dialog>
+  <dialog id="track-timing" aria-labelledby="timing-title">
+    <form id="timing-form">
+      <h3 id="timing-title">Track timing</h3>
+      <p id="timing-current"></p>
+      <label>Start in song (seconds)
+        <input id="timing-cue" type="number" min="0" step="any" placeholder="Use deck cue or Auto DJ">
+      </label>
+      <label>Play for (seconds)
+        <input id="timing-length" type="number" min="0" step="any" placeholder="Use queue length">
+      </label>
+      <p>Leave a field blank to use its default. Enter 0 for length to play through the end. Tempo changes affect how much audio fits.</p>
+      <p id="timing-error" role="alert"></p>
+      <footer>
+        <button type="button" id="timing-reset">Reset both</button>
+        <button type="button" id="timing-cancel">Cancel</button>
+        <button id="timing-apply">Apply</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="planner" aria-labelledby="planner-title">
     <div id="planner-body">
     <header><h2 id="planner-title">Set assistant</h2><button id="close-plan">Close</button></header>
