@@ -557,9 +557,24 @@
         <input id="timing-length" type="number" min="0" step="any" placeholder="Use queue length">
       </label>
       <p>Leave a field blank to use its default. Enter 0 for length to play through the end. Tempo changes affect how much audio fits.</p>
+      <div class="transition-fields">
+        <label>Blend into song
+          <select id="timing-blend">
+            <option value="">Queue default</option><option value="0">Short fade</option>
+            <option value="4">4 beats</option><option value="8">8 beats</option>
+            <option value="16">16 beats</option><option value="32">32 beats</option>
+          </select>
+        </label>
+        <label>Bass swap
+          <select id="timing-bass">
+            <option value="">Auto</option><option value="on">On when synced</option><option value="off">Off</option>
+          </select>
+        </label>
+      </div>
+      <p id="timing-result" role="status"></p>
       <p id="timing-error" role="alert"></p>
       <footer>
-        <button type="button" id="timing-reset">Reset both</button>
+        <button type="button" id="timing-reset">Reset all</button>
         <button type="button" id="timing-cancel">Cancel</button>
         <button id="timing-apply">Apply</button>
       </footer>

@@ -70,8 +70,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     $("live-options").hidden = false;
     $("listen-return").hidden = !back;
     const detail = $("return-detail");
-    detail.textContent = back ? "Return · " + (back.mix.sync ? "Beat sync" : "Short fade") +
-      " · " + back.mix.overlap.toFixed(1) + "s" : "Stop after the last track";
+    detail.textContent = back ? "Return · " + mixLabel(back.mix) : "Stop after the last track";
     detail.title = back ? order.at(-1).title + " → " + order[0].title : "";
     note.textContent = duration(livePlan.duration) + " · " + livePlan.events.length + " tracks · " +
       (plays===1 ? "Play once" : plays + " live plays");
@@ -143,6 +142,11 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     invalidate();
   }
   const timing=$("track-timing"), cue=$("timing-cue"), length=$("timing-length");
+  const blend=$("timing-blend"), bass=$("timing-bass");
+  function mixLabel(mix) {
+    return (mix.sync ? "Beat sync" : "Short fade") + " · " + mix.overlap.toFixed(2) + "s" +
+      (mix.bassSwap ? " · Bass swap" : "");
+  }
   function timingLabel(e) {
     return "From " + e.offset.toFixed(2) + "s · Play " + e.length.toFixed(2) + "s";
   }
@@ -154,14 +158,34 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     cue.max=t.duration-1;
     cue.value=t.queueCue ?? "";
     length.value=t.queueLength ?? "";
+    blend.value=t.queueBlend ?? "";
+    bass.value=t.queueBass==null ? "" : t.queueBass ? "on" : "off";
+    function draft() {
+      const result=$("timing-result");
+      $("timing-error").textContent="";
+      result.textContent="";
+      bass.disabled=blend.value==="0";
+      const list=order.slice();
+      list[i]={...t,queueCue:cue.value==="" ? undefined : cue.valueAsNumber,
+        queueLength:length.value==="" ? undefined : length.valueAsNumber,
+        queueBlend:blend.value==="" ? undefined : Number(blend.value),
+        queueBass:bass.value==="" ? undefined : bass.value==="on"};
+      try {
+        const limit=Number($("queue-length").value), beats=Number($("queue-blend").value);
+        const plan=planQueue(list,limit,beats);
+        const entry=i ? plan.events[i] : queueForPlays(plan,2,limit,beats).events[list.length];
+        result.textContent=(i ? "Incoming" : "On repeat") + " · " + mixLabel(entry.mix);
+        if (blend.value==="0") result.textContent+=" · Original speed";
+        else if (bass.value==="on" && !entry.mix.bassSwap) result.textContent+=" · Bass swap needs two synced beats";
+        return list;
+      } catch(err) { $("timing-error").textContent=err.message; }
+    }
+    $("timing-form").oninput=draft;
+    draft();
     $("timing-form").onsubmit=event=>{
       event.preventDefault();
-      const updated={...t,queueCue:cue.value==="" ? undefined : cue.valueAsNumber,
-        queueLength:length.value==="" ? undefined : length.valueAsNumber};
-      const list=order.slice();
-      list[i]=updated;
-      try { planQueue(list,Number($("queue-length").value),Number($("queue-blend").value)); }
-      catch(err) { $("timing-error").textContent=err.message; return; }
+      const list=draft();
+      if (!list) return;
       remember();
       order=list;
       timing.close();
@@ -170,7 +194,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     timing.showModal();
   }
   $("timing-cancel").onclick=()=>timing.close();
-  $("timing-reset").onclick=()=>{ cue.value=length.value=""; $("timing-form").requestSubmit(); };
+  $("timing-reset").onclick=()=>{ cue.value=length.value=blend.value=bass.value=""; $("timing-form").requestSubmit(); };
   function preview() {
     livePlan = null;
     $("live-options").hidden = true;
@@ -201,7 +225,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         const e = plan.events[i];
         label.textContent = duration(e.start) + " · " + "ABC"[e.lane] + " · " + t.title +
           (e.part === "full" ? "" : " · " + e.part);
-        if (plan.queue && e.mix) label.textContent += e.mix.sync ? " · Beat sync" : " · Short fade";
+        if (plan.queue && e.mix) label.textContent += " · " + mixLabel(e.mix);
         label.title = label.textContent;
         row.append(label);
         if (plan.queue && i) {
@@ -209,8 +233,7 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
           audition.className = "listen";
           audition.setAttribute("aria-label",audition.title);
           row.append(audition);
-          label.textContent += " · " + e.mix.overlap.toFixed(1) + "s";
-          label.title = label.textContent;
+          audition.title += " · " + mixLabel(e.mix);
         }
         const move = delta => {
           if (plan.queue) remember();
@@ -230,8 +253,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
         }));
         if (plan.queue) {
           label.dataset.timing=timingLabel(e);
-          const edit=button("Timing","Edit start and play length for " + t.title,()=>editTiming(i));
-          edit.className=t.queueCue!=null || t.queueLength!=null ? "timing timing-edited" : "timing";
+          const edit=button("Timing","Edit timing and transition for " + t.title,()=>editTiming(i));
+          edit.className=t.queueCue!=null || t.queueLength!=null || t.queueBlend!=null || t.queueBass!=null ? "timing timing-edited" : "timing";
           edit.setAttribute("aria-label",edit.title);
           row.append(edit);
         }
@@ -383,8 +406,8 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
   }
   $("save-queue").onclick = ()=>accessQueue(async id=>{
     if (!prepared?.queue) return;
-    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength})=>
-      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueLength}));
+    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass})=>
+      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass}));
     const available = await api("available",tracks.map(t=>t.ref));
     const missing = tracks.find((_,i)=>!available?.[i]);
     if (missing) throw Error("Save requires local files. Check " + missing.title);

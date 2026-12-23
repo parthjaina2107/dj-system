@@ -69,6 +69,11 @@ app.whenReady().then(async () => {
     $("#timing-apply").click();
     if(!$("#track-timing").open || !$("#timing-error").textContent) throw Error("Invalid length accepted");
     $("#timing-length").value="2.5";
+    $("#timing-bass").value="off";
+    $("#timing-blend").value="0";
+    $("#timing-blend").dispatchEvent(new Event("input",{bubbles:true}));
+    if (!$("#timing-bass").disabled || !$("#timing-result").textContent.includes("On repeat · Short fade"))
+      throw Error("Wrong opener preview");
     $("#timing-apply").click();
     const checkTiming=()=>$("#plan-output span").dataset.timing==="From 0.50s · Play 2.50s";
     if(!checkTiming()) throw Error("Edit failed");
@@ -81,6 +86,7 @@ app.whenReady().then(async () => {
     await wait(()=>$("#queue-message").textContent.includes("Saved 2"));
   })()`);
   const saved=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(saved.tracks[0].queueBlend!==0 || saved.tracks[0].queueBass!==false) throw Error("Lost transition on save");
   if(saved.tracks[0].queueCue!==0.5 || saved.tracks[0].queueLength!==2.5) throw Error("Missing queue timing");
   if(saved.tracks[1].title!=="Cold start" || saved.tracks[1].offset!==1 || saved.tracks[1].bpm!==124)
     throw Error("Lost deck metadata");
@@ -94,6 +100,9 @@ app.whenReady().then(async () => {
        !$("#plan-output > div:last-child span").textContent.includes("Cold start") ||
        $(".deck[data-loaded=true]") || !$("#live-plan").hidden) throw Error("Incorrect queue restore");
     if($("#plan-output span").dataset.timing!=="From 0.50s · Play 2.50s") throw Error("Lost saved timing");
+    $("#plan-output .timing").click();
+    if ($("#timing-blend").value!=="0" || $("#timing-bass").value!=="off") throw Error("Transition not restored");
+    $("#timing-cancel").click();
     $("#export-wav").click();
     $("#cancel-render").click();
     await wait(()=>!$("#dismiss-render").hidden);
@@ -163,6 +172,7 @@ app.whenReady().then(async () => {
       throw Error($("#queue-message").textContent);
     $("#save-queue").click();wait(()=>$("#queue-message").textContent.includes("Saved 2"))`);
   const fixed=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(fixed.tracks[0].queueBlend!==0 || fixed.tracks[0].queueBass!==false) throw Error("Repair lost transition");
   if(fixed.tracks[0].queueCue!==0.5 || fixed.tracks[0].queueLength!==2.5) throw Error("Repair lost timing");
   if(fixed.issues.length || fixed.tracks[1].offset!==1 || fixed.tracks[0].ref!==fixed.tracks[1].ref)
     throw Error("Repair failed to preserve duplicate cues");

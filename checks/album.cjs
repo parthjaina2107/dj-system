@@ -67,6 +67,11 @@ app.whenReady().then(async()=>{
     await js(`$("#plan-output .timing").click();
       $("#timing-cue").value="15.5";
       $("#timing-length").value="12";
+      $("#timing-blend").value="0";
+      $("#timing-apply").click();
+      document.querySelectorAll("#plan-output .timing")[1].click();
+      $("#timing-blend").value="4";
+      $("#timing-bass").value="off";
       $("#timing-apply").click()`);
     assert.equal(await js("$('#plan-output span').dataset.timing"),"From 15.50s · Play 12.00s");
     const labels="Array.from(document.querySelectorAll('#plan-output span'),el=>el.textContent+el.dataset.timing)";
@@ -125,6 +130,7 @@ app.whenReady().then(async()=>{
     assert.equal(await js("$('#live-plays').value"),"1");
     await js(`$("#live-plays").value="2";$("#live-plays").dispatchEvent(new Event("change"))`);
     assert.equal(await js("$('#export-plays').value"),"2");
+    assert.match(await js("$('#return-detail').textContent"),/Short fade/);
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));
