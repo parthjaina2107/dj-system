@@ -1,4 +1,4 @@
-# DJ System 3.3.0
+# DJ System 3.4.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -18,14 +18,22 @@ The text request still builds repeating performances. Scheduled drops are availa
 
 Run `npm run test:queue` for the six-track playback check. Set `DJ_QUEUE=1` with `DJ_ALBUM` (three absolute audio paths separated by semicolons) for `npm run test:album` to exercise deck reuse with the first track added again.
 
-### Set timing for individual songs
+### Set timing and transitions for individual songs
 
 In **Preview queue**, click **Timing** beside a song. Enter a start point in source seconds and a play length in mix seconds. For example, a start of 15.5 and length of 12 plays up to 12 seconds from that point, including the transitions. Leave at least one second of source audio after the cue.
 
 - Leave either field blank to use the deck cue or automatic start and the queue length, respectively.
 - Start at 0 to use the beginning. A length of 0 plays through the end. Other lengths must be at least one second. The preview shows the actual length after tempo adjustment and the available audio limit.
-- **Apply** recalculates transitions. **Reset both** clears the overrides for this song. **Undo** reverses edits in this preview.
+- **Apply** recalculates transitions. **Reset all** clears the overrides for this song. **Undo** reverses edits in this preview.
 - Timing follows the song when reordered and applies to live plays, return previews and WAV exports. **Save preview** keeps your edits in a queue slot. Building a fresh preview discards unsaved edits. Original deck cues stay unchanged.
+
+### Choose how a song enters
+
+Open **Timing** on the incoming song. **Blend into song** follows the queue default unless you choose 4, 8, 16 or 32 beats, or **Short fade**. Short fade keeps the song at its original speed and overlaps for up to 1.5 seconds. Beat targets can shorten for limited audio, clashing keys or an unreliable beat grid.
+
+**Bass swap** defaults to **Auto**, which checks the bass in both tracks. **On when synced** requests the swap regardless of bass levels. Both modes require at least two aligned beats. **Off** leaves bass unchanged.
+
+The editor reports the planned overlap. For the opener, this describes the first return when the queue repeats. Choose **Apply**, then **Listen** or **Listen to return** to hear the transition on the master output. These choices follow the incoming song through reordering, saved queues, live playback and WAV exports.
 
 ## Export a queue to WAV
 
