@@ -102,7 +102,7 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
     const prev=items.at(-1);
     const ratio=prev?.bpm && track.bpm ? tempoRatio(prev.bpm,track.bpm) : null;
     const certain=!track.uncertain && !prev?.uncertain;
-    const sync=certain && ratio!=null && ratio>=0.92 && ratio<=1.08;
+    const sync=track.queueBlend!==0 && certain && ratio!=null && ratio>=0.92 && ratio<=1.08;
     const rate=sync ? ratio : track.rate;
     const bpm=sync ? prev.bpm : track.bpm ? track.bpm*rate : null;
     const cap=track.queueLength ?? limit;
@@ -116,7 +116,7 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
       const clash=keysClash(prev.key,track.key);
       const beat=sync ? 60/bpm : null;
       const max=Math.min(prev.length/3,length/3);
-      const desired=Math.min(max,sync ? beat*(clash ? 4 : blendBeats) : 1.5);
+      const desired=Math.min(max,sync ? beat*(clash ? 4 : (track.queueBlend ?? blendBeats)) : 1.5);
       let overlap=desired;
       let aligned=false;
       if (sync) {
@@ -135,7 +135,8 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
       const outgoing=choices[items.length-1];
       const tail=sectionStats(outgoing,prev.offset+(prev.length-overlap)*prev.rate,overlap*prev.rate);
       const head=sectionStats(track,offset,overlap*rate);
-      item.mix={overlap,sync:aligned,clash,bassSwap:aligned && overlap>=2*beat && head?.bass>0.12 && tail?.bass>0.12};
+      const swap=track.queueBass ?? (head?.bass>0.12 && tail?.bass>0.12);
+      item.mix={overlap,sync:aligned,clash,bassSwap:aligned && overlap>=2*beat && swap};
     }
     item.end=item.start+length;
     items.push(item);
@@ -154,12 +155,15 @@ function planQueue(sources, limit=0, blendBeats=16) {
   const tracks=sources.map((t,i)=>{
     if (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)) throw Error("Check BPM for "+t.title);
     const cue=t.queueCue ?? (t.cued ? t.offset : 0);
+    if ((t.queueBlend!=null && ![0,4,8,16,32].includes(t.queueBlend)) ||
+        (t.queueBass!=null && typeof t.queueBass!=="boolean")) throw Error("Check transition for "+t.title);
     if (t.queueLength!=null && (!Number.isFinite(t.queueLength) || (t.queueLength!==0 && t.queueLength<1)))
       throw Error("Choose at least one second or full length for "+t.title);
     if (!Number.isFinite(cue) || cue<0 || !Number.isFinite(t.duration) || t.duration-cue<1)
       throw Error("Leave at least one second after the cue for "+t.title);
     return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.duration,
-      beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueLength, uncertain:t.uncertain,
+      beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueLength,
+      queueBlend:t.queueBlend, queueBass:t.queueBass, uncertain:t.uncertain,
       analysis:t.audio.analysis, key:t.key || t.audio.analysis?.key};
   });
   const items=planSequence(tracks,limit,false,blendBeats);
@@ -181,7 +185,7 @@ function suggestQueue(plan,limit,blend) {
     remaining.forEach((t,i)=>{
       const known=tempo && t.bpm && !last.uncertain && !t.uncertain;
       const ratio=known ? tempoRatio(tempo,t.bpm) : 1;
-      const sync=known && ratio>=0.92 && ratio<=1.08;
+      const sync=t.queueBlend!==0 && known && ratio>=0.92 && ratio<=1.08;
       const harmony=key(last) && key(t) ? Number(keysClash(key(last),key(t))) : 0.5;
       const cost=(sync ? 0 : 2)+harmony+Math.abs(1-ratio);
       if (cost<best) {

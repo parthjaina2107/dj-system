@@ -159,3 +159,29 @@ test("queue overrides follow the track across repeats, respect zero and cap at a
   for(const queueCue of [-1,NaN,59.01]) assert.throws(()=>planQueue([a,{...b,queueCue}]));
   for(const queueLength of [0.5,-1,Infinity]) assert.throws(()=>planQueue([a,{...b,queueLength}]));
 });
+
+test("incoming blend and bass overrides follow each song through the return",()=>{
+  const {queueForPlays}=require("../transitions.js");
+  const tracks=[{...songs[0],queueBlend:4,queueBass:false},
+    {...songs[1],queueBlend:8,queueBass:true,audio:{}},songs[2]];
+  const once=planQueue(tracks,0,16);
+  const plan=queueForPlays(once,2,0,16);
+  assert.deepEqual(plan.events.slice(1).map(e=>e.mix.overlap),[4,8,2,4,8]);
+  assert.equal(plan.events[1].mix.bassSwap,true);
+  assert.equal(plan.events[3].mix.bassSwap,false);
+  assert.equal(plan.events[0].mix,undefined);
+  for(const invalid of [{queueBlend:6},{queueBass:"false"}])
+    assert.throws(()=>planQueue([tracks[0],{...tracks[1],...invalid}]),/transition/);
+});
+test("short fade keeps natural tempo and forced bass respects sync and duration",()=>{
+  const fade={...songs[1],bpm:122,queueBlend:0,queueBass:true};
+  const e=planQueue([songs[0],fade]).events[1];
+  assert.equal(e.rate,1);
+  assert.equal(e.mix.overlap,1.5);
+  assert.equal(e.mix.sync,false);
+  assert.equal(e.mix.bassSwap,false);
+  for(const extra of [{duration:2},{uncertain:true}]) {
+    const short={...fade,queueBlend:32,...extra};
+    assert.equal(planQueue([songs[0],short]).events[1].mix.bassSwap,false);
+  }
+});
