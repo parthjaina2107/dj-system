@@ -257,4 +257,28 @@ function auditionCue(plan,index,tail=false) {
   ]};
 }
 
-if (typeof module!=="undefined") module.exports={auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
+// Choose a source-time window around the active point without losing either file edge.
+function cueWindow(track,point,zoom) {
+  const span=Math.min(track.duration,Math.max(1,track.duration/zoom));
+  const start=Math.max(0,Math.min(track.duration-span,point-span/2));
+  const ticks=[];
+  if (track.bpm>=40 && track.bpm<=300) {
+    const beat=60/track.bpm, origin=track.offset || 0;
+    const stride=beat*40>=span ? 1 : beat*160>=span ? 4 : 16;
+    const first=Math.ceil((start-origin)/(stride*beat))*stride;
+    if (span<=beat*stride*60) {
+      for (let n=first;origin+n*beat<=start+span;n+=stride)
+        ticks.push({time:origin+n*beat,accent:n%4===0});
+    }
+  }
+  return {start,span,ticks};
+}
+
+function beatSelectionEnd(track,start,beats) {
+  if (!(track.bpm>=40 && track.bpm<=300) || ![4,8,16,32].includes(beats)) return null;
+  const seconds=beats*60/track.bpm;
+  if (seconds<1 || start+seconds>track.duration+1e-8) return null;
+  return Math.min(track.duration,start+seconds);
+}
+
+if (typeof module!=="undefined") module.exports={cueWindow,beatSelectionEnd,auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};

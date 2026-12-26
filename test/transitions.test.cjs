@@ -229,3 +229,26 @@ test("fixed source end survives tempo changes, repeats and tail auditions",()=>{
   for(const queueEnd of [5,5.5,61,Infinity]) assert.throws(()=>planQueue([songs[0],{...track,queueEnd}]));
   assert.throws(()=>planQueue([songs[0],{...track,queueLength:10}]));
 });
+
+test("zoom follows source points, respects both edges and projects the beat grid",()=>{
+  const {cueWindow}=require("../transitions.js");
+  const track={duration:240,bpm:120,offset:0.25};
+  const view=cueWindow(track,120,16);
+  assert.equal(view.span,15);
+  assert.equal(view.start,112.5);
+  assert.equal(view.ticks[0].time,112.75);
+  assert.ok(view.ticks.every(t=>t.time>=112.5 && t.time<=127.5));
+  assert.ok(view.ticks.some(t=>t.accent && t.time===120.25));
+  assert.equal(cueWindow(track,0,4).start,0);
+  assert.equal(cueWindow(track,240,4).start,180);
+  assert.deepEqual(cueWindow({duration:2},1,64),{start:0.5,span:1,ticks:[]});
+});
+test("beat presets keep the chosen start and reject incomplete phrases",()=>{
+  const {beatSelectionEnd}=require("../transitions.js");
+  const t={duration:30,bpm:120};
+  assert.equal(beatSelectionEnd(t,1.25,8),5.25);
+  assert.equal(beatSelectionEnd(t,14,32),30);
+  assert.equal(beatSelectionEnd(t,15,32),null);
+  assert.equal(beatSelectionEnd({...t,bpm:null},0,4),null);
+  assert.equal(beatSelectionEnd({...t,bpm:300},0,4),null);
+});
