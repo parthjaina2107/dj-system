@@ -185,3 +185,28 @@ test("short fade keeps natural tempo and forced bass respects sync and duration"
     assert.equal(planQueue([songs[0],short]).events[1].mix.bassSwap,false);
   }
 });
+
+test("waveform cues snap to the source grid and leave one second to play",()=>{
+  const {timingCue}=require("../transitions.js");
+  const track={duration:10,bpm:120,offset:2.125};
+  assert.equal(timingCue(track,2.46,true),2.625);
+  assert.equal(timingCue(track,10,true),8.625);
+  assert.equal(timingCue(track,-2,true),0.125);
+  assert.equal(timingCue(track,12),9);
+  assert.equal(timingCue({...track,bpm:null},2.4,true),2.4);
+  assert.equal(timingCue({...track,duration:1},0.5,true),0);
+  assert.throws(()=>timingCue(track,NaN));
+});
+test("cue audition uses planned speed, starts solo and never changes the queue",()=>{
+  const {auditionCue}=require("../transitions.js");
+  const plan=planQueue([songs[0],{...songs[1],bpm:125,queueCue:11},songs[2]]);
+  const clip=auditionCue(plan,1);
+  assert.equal(clip.events.length,1);
+  assert.equal(clip.events[0].offset,11);
+  assert.equal(clip.events[0].rate,120/125);
+  assert.equal(clip.events[0].start,0);
+  assert.equal(clip.duration,6);
+  assert.equal(clip.events[0].nextMix,null);
+  assert.ok(plan.events[1].nextMix);
+  assert.equal(auditionCue(planQueue([songs[0],{...songs[1],queueLength:2}]),1).duration,2);
+});

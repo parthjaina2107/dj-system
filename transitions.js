@@ -232,4 +232,26 @@ function queueForPlays(plan,plays,limit,blend) {
   return {...result,plays,tracksPerPlay:tracks.length};
 }
 
-if (typeof module!=="undefined") module.exports={queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
+// A cue is measured in source seconds. Preserve the last second for playback.
+function timingCue(track,seconds,snap=false) {
+  const last=Math.max(0,track.duration-1);
+  const clamp=value=>Math.max(0,Math.min(last,value));
+  if (!Number.isFinite(seconds)) throw Error("Invalid cue");
+  if (!snap || !(track.bpm>=40 && track.bpm<=300)) return clamp(seconds);
+  const beat=60/track.bpm, origin=track.offset || 0;
+  const firstBeat=Math.ceil(-origin/beat), lastBeat=Math.floor((last-origin)/beat);
+  if (firstBeat>lastBeat) return clamp(seconds);
+  const n=Math.min(lastBeat,Math.max(firstBeat,Math.round((seconds-origin)/beat)));
+  return clamp(origin+n*beat);
+}
+
+function auditionCue(plan,index) {
+  const event=plan.events[index];
+  if (!plan.queue || !event) throw Error("Select a queue track.");
+  const length=Math.min(6,event.length);
+  return {queue:true,audition:true,bpm:event.bpm,duration:length,events:[
+    {...event,start:0,end:length,length,mix:null,nextMix:null}
+  ]};
+}
+
+if (typeof module!=="undefined") module.exports={auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
