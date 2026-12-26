@@ -550,6 +550,10 @@
     <form id="timing-form">
       <h3 id="timing-title">Track timing</h3>
       <p id="timing-current"></p>
+      <div class="cue-points">
+        <button type="button" id="point-start" aria-pressed="true">Edit start</button>
+        <button type="button" id="point-end" aria-pressed="false">Edit end</button>
+      </div>
       <div class="cue-graph">
         <canvas id="cue-wave" width="1000" height="160"></canvas>
         <input id="cue-slider" type="range" min="0" step="0.001" aria-label="Choose a cue on the waveform">
@@ -560,7 +564,7 @@
         <button type="button" id="cue-snap" aria-pressed="false">Snap</button>
         <button type="button" id="cue-listen">Hear cue</button>
       </div>
-      <p>Hear cue plays up to 6 seconds on the master output, including recordings.</p>
+      <p>Preview plays up to 6 seconds on the master output, including recordings.</p>
       <div class="transition-fields">
       <label>Start in song (seconds)
         <input id="timing-cue" type="number" min="0" step="any" placeholder="Use deck cue or Auto DJ">
@@ -568,8 +572,11 @@
       <label>Play for (seconds)
         <input id="timing-length" type="number" min="0" step="any" placeholder="Use queue length">
       </label>
+      <label>End in song (seconds)
+        <input id="timing-end" type="number" min="1" step="any" placeholder="Automatic">
+      </label>
       </div>
-      <p>Leave a field blank to use its default. Enter 0 for length to play through the end. Tempo changes affect how much audio fits.</p>
+      <p>Set either a play length or a fixed end. Length 0 plays to the end of the file. Leave blank for defaults.</p>
       <div class="transition-fields">
         <label>Blend into song
           <select id="timing-blend">

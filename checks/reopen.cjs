@@ -68,7 +68,13 @@ app.whenReady().then(async () => {
     $("#timing-length").value="0.25";
     $("#timing-apply").click();
     if(!$("#track-timing").open || !$("#timing-error").textContent) throw Error("Invalid length accepted");
-    $("#timing-length").value="2.5";
+    $("#timing-end").value="3";
+    $("#timing-end").dispatchEvent(new Event("input",{bubbles:true}));
+    if ($("#timing-length").value!=="") throw Error("Conflicting timing modes");
+    $("#timing-cue").value="";
+    $("#timing-cue").dispatchEvent(new Event("input",{bubbles:true}));
+    if ($("#timing-end").value!=="3" || !$("#timing-error").textContent) throw Error("Lost fixed end while editing");
+    $("#timing-cue").value="0.5";
     $("#timing-bass").value="off";
     $("#timing-blend").value="0";
     $("#timing-blend").dispatchEvent(new Event("input",{bubbles:true}));
@@ -87,7 +93,7 @@ app.whenReady().then(async () => {
   })()`);
   const saved=await setStore(path.join(dir,"sets")).openQueue(1);
   if(saved.tracks[0].queueBlend!==0 || saved.tracks[0].queueBass!==false) throw Error("Lost transition on save");
-  if(saved.tracks[0].queueCue!==0.5 || saved.tracks[0].queueLength!==2.5) throw Error("Missing queue timing");
+  if(saved.tracks[0].queueCue!==0.5 || saved.tracks[0].queueEnd!==3) throw Error("Missing queue timing");
   if(saved.tracks[1].title!=="Cold start" || saved.tracks[1].offset!==1 || saved.tracks[1].bpm!==124)
     throw Error("Lost deck metadata");
   await win.loadFile(path.resolve("index.html"));
@@ -173,7 +179,7 @@ app.whenReady().then(async () => {
     $("#save-queue").click();wait(()=>$("#queue-message").textContent.includes("Saved 2"))`);
   const fixed=await setStore(path.join(dir,"sets")).openQueue(1);
   if(fixed.tracks[0].queueBlend!==0 || fixed.tracks[0].queueBass!==false) throw Error("Repair lost transition");
-  if(fixed.tracks[0].queueCue!==0.5 || fixed.tracks[0].queueLength!==2.5) throw Error("Repair lost timing");
+  if(fixed.tracks[0].queueCue!==0.5 || fixed.tracks[0].queueEnd!==3) throw Error("Repair lost timing");
   if(fixed.issues.length || fixed.tracks[1].offset!==1 || fixed.tracks[0].ref!==fixed.tracks[1].ref)
     throw Error("Repair failed to preserve duplicate cues");
   const slot=path.join(dir,"sets","queue-1.json");

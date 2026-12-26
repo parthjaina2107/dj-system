@@ -15,7 +15,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   function finishListening() {
     if (listening==="cue") {
-      $("cue-listen").textContent="Hear cue";
+      $("cue-listen").textContent=$("point-end").getAttribute("aria-pressed")==="true" ? "Hear end" : "Hear cue";
       $("cue-listen").disabled=false;
       for (const child of $("timing-form").children) child.inert=false;
       for (const b of document.querySelectorAll(".cue-tools button")) b.inert=false;
@@ -164,6 +164,18 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     cue.max=t.duration-1;
     cue.value=t.queueCue ?? "";
     length.value=t.queueLength ?? "";
+    const end=$("timing-end");
+    end.value=t.queueEnd ?? "";
+    end.max=t.duration;
+    let editingEnd=false, startTime=prepared.events[i].offset, endTime;
+    function selectPoint(tail) {
+      editingEnd=tail;
+      $("point-start").setAttribute("aria-pressed",String(!tail));
+      $("point-end").setAttribute("aria-pressed",String(tail));
+      hear.textContent=tail ? "Hear end" : "Hear cue";
+      slider.setAttribute("aria-label",tail ? "Choose end on waveform" : "Choose start on waveform");
+      if (draftPlan) draw(draftPlan.events[i]);
+    }
     blend.value=t.queueBlend ?? "";
     bass.value=t.queueBass==null ? "" : t.queueBass ? "on" : "off";
     const wave=$("cue-wave"), ctx=wave.getContext("2d"), peaks=waveformPeaks(t.audio.buffer);
@@ -172,6 +184,9 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     const maxPeak=Math.max(0.001,...peaks);
     let draftPlan;
     slider.max=t.duration;
+    selectPoint(false);
+    $("point-start").onclick=()=>selectPoint(false);
+    $("point-end").onclick=()=>selectPoint(true);
     snap.disabled=$("cue-back").disabled=$("cue-next").disabled=!grid;
     snap.setAttribute("aria-pressed","false");
     function draw(e) {
@@ -188,22 +203,33 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       }
       ctx.fillStyle="#ff92ce";
       ctx.fillRect(x,0,4,wave.height);
-      slider.value=e.offset;
-      slider.setAttribute("aria-valuetext",e.offset.toFixed(3)+" seconds");
-      $("timing-current").textContent="Song " + t.duration.toFixed(2) + "s · " + timingLabel(e);
+      ctx.fillStyle="#9cffe6";
+      ctx.fillRect(Math.min(wave.width-4,x+width-2),0,4,wave.height);
+      startTime=e.offset;
+      endTime=Math.min(t.duration,e.offset+e.length*e.rate);
+      slider.value=editingEnd ? endTime : startTime;
+      slider.setAttribute("aria-valuetext",Number(slider.value).toFixed(3)+" seconds");
+      $("timing-current").textContent="Song " + t.duration.toFixed(2) + "s · " + timingLabel(e) + " · End " + endTime.toFixed(2) + "s";
     }
     function setCue(seconds) {
-      const value=timingCue(t,seconds,snap.getAttribute("aria-pressed")==="true");
-      cue.value=Math.min(t.duration-1,Number(value.toFixed(6)));
+      const min=editingEnd ? startTime+1 : 0;
+      const max=editingEnd ? t.duration : (end.value==="" ? t.duration : end.valueAsNumber)-1;
+      if (!(min<=max)) return;
+      const value=timingCue(t,seconds,snap.getAttribute("aria-pressed")==="true",min,max);
+      if (editingEnd) {
+        cue.value=startTime;
+        length.value="";
+      }
+      (editingEnd ? end : cue).value=Math.max(min,Math.min(max,Number(value.toFixed(6))));
     }
     slider.oninput=()=>setCue(slider.valueAsNumber);
     snap.onclick=()=>{
       const on=snap.getAttribute("aria-pressed")!=="true";
       snap.setAttribute("aria-pressed",String(on));
-      if (on) { setCue(Number(slider.value)); draft(); }
+      if (on) { setCue(editingEnd ? endTime : startTime); draft(); }
     };
     for (const [id,sign] of [["cue-back",-1],["cue-next",1]]) {
-      $(id).onclick=()=>{ setCue((draftPlan?.events[i].offset ?? Number(slider.value))+sign*60/t.bpm); draft(); };
+      $(id).onclick=()=>{ setCue((editingEnd ? endTime : startTime)+sign*60/t.bpm); draft(); };
     }
     timing.oncancel=e=>{ if (listening==="cue") { e.preventDefault(); hear.click(); } };
     hear.onclick=async()=>{
@@ -216,8 +242,8 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       for (const b of document.querySelectorAll(".cue-tools button")) b.inert=b!==hear;
       hear.disabled=true;
       try {
-        await play(auditionCue(draftPlan,i));
-        hear.textContent="Stop cue";
+        await play(auditionCue(draftPlan,i,editingEnd));
+        hear.textContent=editingEnd ? "Stop end" : "Stop cue";
         hear.disabled=false;
         hear.focus();
       } catch(err) { finishListening(); error.textContent=err.message; }
@@ -231,10 +257,12 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       bass.disabled=blend.value==="0";
       const list=order.slice();
       list[i]={...t,queueCue:cue.value==="" ? undefined : cue.valueAsNumber,
+        queueEnd:end.value==="" ? undefined : end.valueAsNumber,
         queueLength:length.value==="" ? undefined : length.valueAsNumber,
         queueBlend:blend.value==="" ? undefined : Number(blend.value),
         queueBass:bass.value==="" ? undefined : bass.value==="on"};
       try {
+        if (end.value!=="" && cue.value==="") throw Error("Enter a start or clear the fixed end.");
         const limit=Number($("queue-length").value), beats=Number($("queue-blend").value);
         const plan=planQueue(list,limit,beats);
         draftPlan=plan;
@@ -247,13 +275,24 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
         return list;
       } catch(err) { $("timing-error").textContent=err.message; }
     }
-    $("timing-form").oninput=draft;
-    cue.onchange=()=>{
-      if (Number.isFinite(cue.valueAsNumber) && snap.getAttribute("aria-pressed")==="true") {
-        setCue(cue.valueAsNumber);
-        draft();
+    $("timing-form").oninput=e=>{
+      if (e.target===end && end.value!=="") {
+        if (cue.value==="") cue.value=startTime;
+        length.value="";
       }
+      if (e.target===length && length.value!=="") end.value="";
+      // Keep a pinned end while the user replaces the start value.
+      draft();
     };
+    for (const field of [cue,end]) {
+      field.onfocus=()=>selectPoint(field===end);
+      field.onchange=()=>{
+        if (Number.isFinite(field.valueAsNumber) && snap.getAttribute("aria-pressed")==="true") {
+          setCue(field.valueAsNumber);
+          draft();
+        }
+      };
+    }
     draft();
     $("timing-form").onsubmit=event=>{
       event.preventDefault();
@@ -267,7 +306,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     timing.showModal();
   }
   $("timing-cancel").onclick=()=>timing.close();
-  $("timing-reset").onclick=()=>{ cue.value=length.value=blend.value=bass.value=""; $("timing-form").requestSubmit(); };
+  $("timing-reset").onclick=()=>{ cue.value=$("timing-end").value=length.value=blend.value=bass.value=""; $("timing-form").requestSubmit(); };
   function preview() {
     livePlan = null;
     $("live-options").hidden = true;
@@ -327,7 +366,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
         if (plan.queue) {
           label.dataset.timing=timingLabel(e);
           const edit=button("Timing","Edit timing and transition for " + t.title,()=>editTiming(i));
-          edit.className=t.queueCue!=null || t.queueLength!=null || t.queueBlend!=null || t.queueBass!=null ? "timing timing-edited" : "timing";
+          edit.className=t.queueEnd!=null || t.queueCue!=null || t.queueLength!=null || t.queueBlend!=null || t.queueBass!=null ? "timing timing-edited" : "timing";
           edit.setAttribute("aria-label",edit.title);
           row.append(edit);
         }
@@ -479,8 +518,8 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   $("save-queue").onclick = ()=>accessQueue(async id=>{
     if (!prepared?.queue) return;
-    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass})=>
-      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass}));
+    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass})=>
+      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass}));
     const available = await api("available",tracks.map(t=>t.ref));
     const missing = tracks.find((_,i)=>!available?.[i]);
     if (missing) throw Error("Save requires local files. Check " + missing.title);

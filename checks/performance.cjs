@@ -66,6 +66,20 @@ async function test(full,queue) {
     if (starts!==1 || !$("#timing-apply").parentElement.inert) throw Error("Cue not isolated");
     $("#cue-listen").click();
     await wait(()=>$("#cue-listen").textContent==="Hear cue");
+    $("#point-end").click();
+    slider.value="2.16";
+    slider.dispatchEvent(new Event("input",{bubbles:true}));
+    if ($("#timing-end").valueAsNumber!==2 || $("#timing-cue").valueAsNumber!==0.5)
+      throw Error("End snap changed start or missed beat");
+    $("#cue-next").click();
+    if ($("#timing-end").valueAsNumber!==2.5) throw Error("End beat nudge failed");
+    $("#cue-listen").click();
+    await wait(()=>$("#cue-listen").textContent==="Stop end");
+    await wait(()=>$("#cue-listen").textContent==="Hear end");
+    if (starts!==2) throw Error("End preview must play solo");
+    $("#timing-length").value="1.5";
+    $("#timing-length").dispatchEvent(new Event("input",{bubbles:true}));
+    if ($("#timing-end").value!=="") throw Error("Length did not clear fixed end");
     $("#timing-cancel").click();
     if (!restored() || original.join()!==labels().join()) throw Error("Cue draft leaked");
     starts=0;
