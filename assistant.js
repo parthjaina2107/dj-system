@@ -1,6 +1,6 @@
 "use strict";
 
-function installAssistant({analysisSamples, decks, context, busy, play, stop, drop}) {
+function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, play, stop, drop}) {
   const $ = id => document.getElementById(id);
   const dialog = $("planner"), note = $("plan-note"), request = $("request");
   const inputs = $("plan-inputs"), output = $("plan-output");
@@ -14,6 +14,12 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     history.push(order.slice());
   }
   function finishListening() {
+    if (listening==="cue") {
+      $("cue-listen").textContent="Hear cue";
+      $("cue-listen").disabled=false;
+      for (const child of $("timing-form").children) child.inert=false;
+      for (const b of document.querySelectorAll(".cue-tools button")) b.inert=false;
+    }
     listening = false;
     $("planner-body").inert = false;
     $("listening").hidden = true;
@@ -160,7 +166,65 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
     length.value=t.queueLength ?? "";
     blend.value=t.queueBlend ?? "";
     bass.value=t.queueBass==null ? "" : t.queueBass ? "on" : "off";
+    const wave=$("cue-wave"), ctx=wave.getContext("2d"), peaks=waveformPeaks(t.audio.buffer);
+    const slider=$("cue-slider"), snap=$("cue-snap"), hear=$("cue-listen");
+    const grid=t.bpm>=40 && t.bpm<=300;
+    const maxPeak=Math.max(0.001,...peaks);
+    let draftPlan;
+    slider.max=t.duration;
+    snap.disabled=$("cue-back").disabled=$("cue-next").disabled=!grid;
+    snap.setAttribute("aria-pressed","false");
+    function draw(e) {
+      const x=e.offset/t.duration*wave.width;
+      const width=e.length*e.rate/t.duration*wave.width;
+      ctx.clearRect(0,0,wave.width,wave.height);
+      ctx.fillStyle="#49377c";
+      ctx.fillRect(x,0,width,wave.height);
+      for (let k=0;k<peaks.length;k++) {
+        const pos=k*wave.width/peaks.length;
+        const h=Math.max(1,peaks[k]/maxPeak*72);
+        ctx.fillStyle=pos>=x && pos<x+width ? "#a1ffeb" : "#8378b8";
+        ctx.fillRect(pos,80-h,1,2*h);
+      }
+      ctx.fillStyle="#ff92ce";
+      ctx.fillRect(x,0,4,wave.height);
+      slider.value=e.offset;
+      slider.setAttribute("aria-valuetext",e.offset.toFixed(3)+" seconds");
+      $("timing-current").textContent="Song " + t.duration.toFixed(2) + "s · " + timingLabel(e);
+    }
+    function setCue(seconds) {
+      const value=timingCue(t,seconds,snap.getAttribute("aria-pressed")==="true");
+      cue.value=Math.min(t.duration-1,Number(value.toFixed(6)));
+    }
+    slider.oninput=()=>setCue(slider.valueAsNumber);
+    snap.onclick=()=>{
+      const on=snap.getAttribute("aria-pressed")!=="true";
+      snap.setAttribute("aria-pressed",String(on));
+      if (on) { setCue(Number(slider.value)); draft(); }
+    };
+    for (const [id,sign] of [["cue-back",-1],["cue-next",1]]) {
+      $(id).onclick=()=>{ setCue((draftPlan?.events[i].offset ?? Number(slider.value))+sign*60/t.bpm); draft(); };
+    }
+    timing.oncancel=e=>{ if (listening==="cue") { e.preventDefault(); hear.click(); } };
+    hear.onclick=async()=>{
+      if (listening==="cue") { stop(); return; }
+      if (busy() || !draft()) return;
+      const error=$("timing-error");
+      if (decks.some(d=>d.voice)) { error.textContent="Pause the decks before listening."; return; }
+      listening="cue";
+      for (const child of $("timing-form").children) child.inert=!child.contains(hear);
+      for (const b of document.querySelectorAll(".cue-tools button")) b.inert=b!==hear;
+      hear.disabled=true;
+      try {
+        await play(auditionCue(draftPlan,i));
+        hear.textContent="Stop cue";
+        hear.disabled=false;
+        hear.focus();
+      } catch(err) { finishListening(); error.textContent=err.message; }
+    };
     function draft() {
+      draftPlan=null;
+      hear.disabled=true;
       const result=$("timing-result");
       $("timing-error").textContent="";
       result.textContent="";
@@ -173,6 +237,9 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
       try {
         const limit=Number($("queue-length").value), beats=Number($("queue-blend").value);
         const plan=planQueue(list,limit,beats);
+        draftPlan=plan;
+        draw(plan.events[i]);
+        hear.disabled=false;
         const entry=i ? plan.events[i] : queueForPlays(plan,2,limit,beats).events[list.length];
         result.textContent=(i ? "Incoming" : "On repeat") + " · " + mixLabel(entry.mix);
         if (blend.value==="0") result.textContent+=" · Original speed";
@@ -181,6 +248,12 @@ function installAssistant({analysisSamples, decks, context, busy, play, stop, dr
       } catch(err) { $("timing-error").textContent=err.message; }
     }
     $("timing-form").oninput=draft;
+    cue.onchange=()=>{
+      if (Number.isFinite(cue.valueAsNumber) && snap.getAttribute("aria-pressed")==="true") {
+        setCue(cue.valueAsNumber);
+        draft();
+      }
+    };
     draft();
     $("timing-form").onsubmit=event=>{
       event.preventDefault();

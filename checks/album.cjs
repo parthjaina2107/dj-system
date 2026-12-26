@@ -73,6 +73,11 @@ app.whenReady().then(async()=>{
       $("#timing-blend").value="4";
       $("#timing-bass").value="off";
       $("#timing-apply").click()`);
+    await js(`$("#plan-output .timing").click();$("#cue-listen").click()`);
+    await wait("$('#cue-listen').textContent==='Stop cue'");
+    await wait("$('#cue-listen').textContent==='Hear cue'");
+    await js("$('#timing-cancel').click()");
+    console.log("Six-second MP3 cue preview completed");
     assert.equal(await js("$('#plan-output span').dataset.timing"),"From 15.50s · Play 12.00s");
     const labels="Array.from(document.querySelectorAll('#plan-output span'),el=>el.textContent+el.dataset.timing)";
     const original=await js(labels);

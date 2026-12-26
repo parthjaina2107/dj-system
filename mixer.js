@@ -1730,7 +1730,7 @@
     }
   });
 
-  const assistant = installAssistant({analysisSamples,
+  const assistant = installAssistant({waveformPeaks,analysisSamples,
     decks, context: () => getAudio().context,
     busy: () => Boolean(autoSet || startingSet || stemJob || decks.some(d => d.loading || d.worker)),
     play: startPerformance, stop: () => { if (autoSet?.performance) finishSet(false); },
