@@ -1,4 +1,4 @@
-# DJ System 3.4.0
+# DJ System 3.5.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -26,6 +26,14 @@ In **Preview queue**, click **Timing** beside a song. Enter a start point in sou
 - Start at 0 to use the beginning. A length of 0 plays through the end. Other lengths must be at least one second. The preview shows the actual length after tempo adjustment and the available audio limit.
 - **Apply** recalculates transitions. **Reset all** clears the overrides for this song. **Undo** reverses edits in this preview.
 - Timing follows the song when reordered and applies to live plays, return previews and WAV exports. **Save preview** keeps your edits in a queue slot. Building a fresh preview discards unsaved edits. Original deck cues stay unchanged.
+
+### Find a cue on the waveform
+
+In **Assistant → Preview queue → Timing**, click or drag on the waveform to choose a start. Pink marks the cue and mint highlights the section that will play at the planned speed. The numeric start field lets you enter a precise position.
+
+- With a known BPM, **Snap** aligns the cue to the nearest available beat on the track grid. Use **−1 beat** or **+1 beat** to step through the song. Check the BPM first if the grid sounds off.
+- Pause all decks, then select **Hear cue** to audition up to six seconds of the edited song by itself. This uses the master output and is audible in recordings. **Stop cue** or Escape ends the audition early.
+- Choose **Apply** to keep the draft in the preview or **Cancel** to discard it. Use **Save preview** to keep the cue in a saved queue.
 
 ### Choose how a song enters
 
