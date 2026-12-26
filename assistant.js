@@ -15,6 +15,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   function finishListening() {
     if (listening==="cue") {
+      $("cue-playhead").hidden=true;
       $("cue-listen").textContent=$("point-end").getAttribute("aria-pressed")==="true" ? "Hear end" : "Hear cue";
       $("cue-listen").disabled=false;
       for (const child of $("timing-form").children) child.inert=false;
@@ -174,14 +175,18 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       $("point-end").setAttribute("aria-pressed",String(tail));
       hear.textContent=tail ? "Hear end" : "Hear cue";
       slider.setAttribute("aria-label",tail ? "Choose end on waveform" : "Choose start on waveform");
+      view=null;
       if (draftPlan) draw(draftPlan.events[i]);
     }
     blend.value=t.queueBlend ?? "";
     bass.value=t.queueBass==null ? "" : t.queueBass ? "on" : "off";
-    const wave=$("cue-wave"), ctx=wave.getContext("2d"), peaks=waveformPeaks(t.audio.buffer);
+    const wave=$("cue-wave"), ctx=wave.getContext("2d");
+    const zoom=$("cue-zoom"), presets=[...$("beat-lengths").querySelectorAll("button")];
+    zoom.value="1";
+    let view, peaks, maxPeak;
     const slider=$("cue-slider"), snap=$("cue-snap"), hear=$("cue-listen");
     const grid=t.bpm>=40 && t.bpm<=300;
-    const maxPeak=Math.max(0.001,...peaks);
+    zoom.onchange=()=>{ view=null; if (draftPlan) draw(draftPlan.events[i]); };
     let draftPlan;
     slider.max=t.duration;
     selectPoint(false);
@@ -190,8 +195,22 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     snap.disabled=$("cue-back").disabled=$("cue-next").disabled=!grid;
     snap.setAttribute("aria-pressed","false");
     function draw(e) {
-      const x=e.offset/t.duration*wave.width;
-      const width=e.length*e.rate/t.duration*wave.width;
+      startTime=e.offset;
+      endTime=Math.min(t.duration,e.offset+e.length*e.rate);
+      const point=editingEnd ? endTime : startTime;
+      if (!view || point<view.start || point>view.start+view.span) {
+        view=cueWindow(t,point,Number(zoom.value));
+        const until=view.start+view.span;
+        peaks=waveformPeaks(t.audio.buffer,view.start,until);
+        maxPeak=Math.max(0.001,...peaks);
+        slider.min=view.start;
+        slider.max=until;
+        $("cue-range").textContent=view.start.toFixed(2)+" – "+until.toFixed(2)+" s"+
+          (grid ? " · "+Number(t.bpm).toFixed(1)+" BPM" : "");
+      }
+      const scale=wave.width/view.span;
+      const x=(startTime-view.start)*scale;
+      const width=(endTime-startTime)*scale;
       ctx.clearRect(0,0,wave.width,wave.height);
       ctx.fillStyle="#49377c";
       ctx.fillRect(x,0,width,wave.height);
@@ -201,12 +220,19 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
         ctx.fillStyle=pos>=x && pos<x+width ? "#a1ffeb" : "#8378b8";
         ctx.fillRect(pos,80-h,1,2*h);
       }
+      for (const tick of view.ticks) {
+        ctx.fillStyle=tick.accent ? "#ffffffa0" : "#ffffff45";
+        ctx.fillRect((tick.time-view.start)*scale,0,tick.accent ? 3 : 2,160);
+      }
       ctx.fillStyle="#ff92ce";
       ctx.fillRect(x,0,4,wave.height);
       ctx.fillStyle="#9cffe6";
-      ctx.fillRect(Math.min(wave.width-4,x+width-2),0,4,wave.height);
-      startTime=e.offset;
-      endTime=Math.min(t.duration,e.offset+e.length*e.rate);
+      if (x+width<=wave.width+0.001) ctx.fillRect(Math.min(wave.width-4,x+width-2),0,4,wave.height);
+      for (const b of presets) {
+        const finish=beatSelectionEnd(t,startTime,Number(b.dataset.count));
+        b.disabled=finish==null;
+        b.title=finish==null ? "Needs BPM and enough audio" : "Set end to "+finish.toFixed(3)+"s";
+      }
       slider.value=editingEnd ? endTime : startTime;
       slider.setAttribute("aria-valuetext",Number(slider.value).toFixed(3)+" seconds");
       $("timing-current").textContent="Song " + t.duration.toFixed(2) + "s · " + timingLabel(e) + " · End " + endTime.toFixed(2) + "s";
@@ -222,6 +248,15 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       }
       (editingEnd ? end : cue).value=Math.max(min,Math.min(max,Number(value.toFixed(6))));
     }
+    for (const b of presets) b.onclick=()=>{
+      const finish=beatSelectionEnd(t,startTime,Number(b.dataset.count));
+      if (finish==null) return;
+      cue.value=startTime;
+      end.value=finish;
+      length.value="";
+      selectPoint(true);
+      draft();
+    };
     slider.oninput=()=>setCue(slider.valueAsNumber);
     snap.onclick=()=>{
       const on=snap.getAttribute("aria-pressed")!=="true";
@@ -250,6 +285,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     };
     function draft() {
       draftPlan=null;
+      for (const b of presets) b.disabled=true;
       hear.disabled=true;
       const result=$("timing-result");
       $("timing-error").textContent="";
@@ -624,7 +660,16 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   $("cancel-drop").onclick = () => drop(null);
   return {
     tick(set,now) {
-      if (set.performance.audition) return;
+      if (set.performance.audition) {
+        if (listening==="cue") {
+          const e=set.performance.events[0], slider=$("cue-slider"), line=$("cue-playhead");
+          const position=e.offset+Math.max(0,now-set.origin)*e.rate;
+          const fraction=(position-Number(slider.min))/(Number(slider.max)-Number(slider.min));
+          line.hidden=fraction<0 || fraction>1;
+          if (!line.hidden) line.style.left=(100*fraction)+"%";
+        }
+        return;
+      }
       const elapsed = Math.max(0,now-set.origin);
       const {events,duration:total,layered} = set.performance;
       const index = events.findLastIndex(e=>e.start<=elapsed);

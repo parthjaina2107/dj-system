@@ -88,13 +88,15 @@
     input.style.setProperty("--range-progress", `${fraction * 100}%`);
   }
 
-  function waveformPeaks(buffer) {
-    const count = Math.min(1000, buffer.length);
+  function waveformPeaks(buffer, from=0, to=buffer.duration) {
+    const first=Math.floor(from*buffer.sampleRate);
+    const frames=Math.min(buffer.length,Math.ceil(to*buffer.sampleRate))-first;
+    const count = Math.min(1000, frames);
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index));
     const peaks = new Float32Array(count);
     for (let bin = 0; bin < count; bin++) {
-      const start = Math.floor(bin * buffer.length / count);
-      const end = Math.floor((bin + 1) * buffer.length / count);
+      const start = first + Math.floor(bin * frames / count);
+      const end = first + Math.floor((bin + 1) * frames / count);
       const stride = Math.max(1, Math.floor((end - start) / 128));
       for (const channel of channels) {
         for (let sample = start; sample < end; sample += stride) {

@@ -73,7 +73,12 @@ app.whenReady().then(async()=>{
       $("#timing-blend").value="4";
       $("#timing-bass").value="off";
       $("#timing-apply").click()`);
-    await js(`$("#plan-output .timing").click();$("#point-end").click();$("#cue-listen").click()`);
+    await js(`$("#plan-output .timing").click();$("#point-end").click();
+      $("#cue-zoom").value="16";
+      $("#cue-zoom").dispatchEvent(new Event("change"));
+      if (Number($("#cue-slider").min)>=27.5 || Number($("#cue-slider").max)<=27.5 ||
+          Number($("#cue-slider").max)-Number($("#cue-slider").min)>30) throw Error("Incorrect MP3 zoom");
+      $("#cue-listen").click()`);
     await wait("$('#cue-listen').textContent==='Stop end'");
     await wait("$('#cue-listen').textContent==='Hear end'");
     await js("$('#timing-cancel').click()");

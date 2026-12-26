@@ -60,12 +60,24 @@ async function test(full,queue) {
     if ($("#timing-cue").valueAsNumber!==1) throw Error("Beat step failed");
     $("#cue-back").click();
     if ($("#timing-cue").valueAsNumber!==0.5) throw Error("Reverse failed");
+    $("#cue-zoom").value="16";
+    $("#cue-zoom").dispatchEvent(new Event("change"));
+    if (Number(slider.max)-Number(slider.min)!==1 || $("#timing-cue").valueAsNumber!==0.5)
+      throw Error("Invalid zoom window");
+    if (!$("#beat-lengths [data-count='8']").disabled) throw Error("Incomplete beat selection allowed");
+    $("#beat-lengths [data-count='4']").click();
+    if ($("#timing-end").valueAsNumber!==2.5 || Number(slider.min)!==2) throw Error("Beat selection failed");
+    $("#point-start").click();
+    $("#cue-zoom").value="1";
+    $("#cue-zoom").dispatchEvent(new Event("change"));
     $("#cue-listen").click();
     await wait(()=>$("#cue-listen").textContent==="Stop cue");
     await wait(()=>decks[0].dataset.playing==="true");
+    await wait(()=>!$("#cue-playhead").hidden && parseFloat($("#cue-playhead").style.left)>17);
     if (starts!==1 || !$("#timing-apply").parentElement.inert) throw Error("Cue not isolated");
     $("#cue-listen").click();
     await wait(()=>$("#cue-listen").textContent==="Hear cue");
+    if (!$("#cue-playhead").hidden) throw Error("Playhead remained visible");
     $("#point-end").click();
     slider.value="2.16";
     slider.dispatchEvent(new Event("input",{bubbles:true}));

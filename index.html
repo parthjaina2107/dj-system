@@ -554,7 +554,11 @@
         <button type="button" id="point-start" aria-pressed="true">Edit start</button>
         <button type="button" id="point-end" aria-pressed="false">Edit end</button>
       </div>
+      <div class="cue-scale"><output id="cue-range"></output>
+        <select id="cue-zoom" aria-label="Waveform zoom"><option value="1">Full song</option><option value="4">4×</option><option value="16">16×</option><option value="64">64×</option></select>
+      </div>
       <div class="cue-graph">
+        <div id="cue-playhead" hidden></div>
         <canvas id="cue-wave" width="1000" height="160"></canvas>
         <input id="cue-slider" type="range" min="0" step="0.001" aria-label="Choose a cue on the waveform">
       </div>
@@ -563,6 +567,10 @@
         <button type="button" id="cue-next">+1 beat</button>
         <button type="button" id="cue-snap" aria-pressed="false">Snap</button>
         <button type="button" id="cue-listen">Hear cue</button>
+      </div>
+      <div id="beat-lengths" aria-label="Selection in beats">Beats
+        <button type="button" data-count="4">4</button><button type="button" data-count="8">8</button>
+        <button type="button" data-count="16">16</button><button type="button" data-count="32">32</button>
       </div>
       <p>Preview plays up to 6 seconds on the master output, including recordings.</p>
       <div class="transition-fields">
