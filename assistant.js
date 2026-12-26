@@ -389,6 +389,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       $("status").textContent = "Finish the current set or track preparation first.";
       return;
     }
+    clearRepair();
     renderInputs();
     dialog.showModal();
   };
@@ -449,7 +450,8 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   $("queue-slot").onchange = clearRepair;
   $("cancel-repair").onclick = clearRepair;
-  dialog.addEventListener("close",clearRepair);
+  // A queued close event can arrive after a quick stop and reopen.
+  dialog.addEventListener("close",()=>{ if (!dialog.open) clearRepair(); });
   function showRepair() {
     const {saved,matches} = repair;
     $("queue-repair").hidden = false;

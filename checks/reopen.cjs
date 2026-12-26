@@ -147,6 +147,8 @@ app.whenReady().then(async () => {
     $("#queue-preview").click();
     $("#open-queue").click();
     await wait(()=>$("#queue-message").textContent.includes("missing files"));
+    $("#planner").dispatchEvent(new Event("close"));
+    if ($("#queue-repair").hidden) throw Error("Late close discarded active repair");
     if($("#run-plan").disabled || document.querySelectorAll("#plan-output > div").length!==2)
       throw Error("Missing files destroyed current queue");
   })()`);
