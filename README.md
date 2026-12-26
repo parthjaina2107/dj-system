@@ -1,4 +1,4 @@
-# DJ System 3.6.0
+# DJ System 3.7.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -34,6 +34,14 @@ In **Assistant → Preview queue → Timing**, click or drag on the waveform to 
 - With a known BPM, **Snap** aligns the cue to the nearest available beat on the track grid. Use **−1 beat** or **+1 beat** to step through the song. Check the BPM first if the grid sounds off.
 - Pause all decks, then select **Hear cue** to audition up to six seconds of the edited song by itself. This uses the master output and is audible in recordings. **Stop cue** or Escape ends the audition early.
 - Choose **Apply** to keep the draft in the preview or **Cancel** to discard it. Use **Save preview** to keep the cue in a saved queue.
+
+### Zoom and select beats
+
+In **Timing**, choose **4×**, **16×** or **64×** to inspect the waveform around the selected start or end. The view shows at least one second. Switch between **Edit start** and **Edit end** to recenter on each point, or choose **Full song** to navigate anywhere. The time range above the waveform shows which part of the source is visible.
+
+When BPM is known, grid lines mark beats. Brighter lines mark every fourth beat from the grid origin. Wider views show fewer grid lines to keep the waveform legible. A white playhead follows **Hear cue** and **Hear end** while playback is within the visible range.
+
+Click **4**, **8**, **16** or **32** under **Beats** to set the end that many beats after the current start. Use **Snap** first to align the start to the grid. Presets are disabled if the BPM is unknown, the section would be shorter than one second, or the remaining audio is too short. **Apply** keeps the resulting source positions, so Auto DJ speed adjustments preserve the selected audio.
 
 ### Mark the end of a section
 
