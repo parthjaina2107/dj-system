@@ -59,6 +59,8 @@ function setStore(folder) {
             (t.queueCue!=null && (!Number.isFinite(t.queueCue) || t.queueCue<0)) ||
             (t.queueBlend!=null && ![0,4,8,16,32].includes(t.queueBlend)) ||
             (t.queueBass!=null && typeof t.queueBass!=="boolean") ||
+            (t.queueEnd!=null && (!Number.isFinite(t.queueEnd) || !Number.isFinite(t.queueCue) ||
+              t.queueEnd-t.queueCue<1 || t.queueLength!=null)) ||
             (t.queueLength!=null && (!Number.isFinite(t.queueLength) || (t.queueLength!==0 && t.queueLength<1))) ||
             !Number.isFinite(t.offset) || t.offset<0 || (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)))
           throw Error("Invalid queue track");
@@ -92,7 +94,7 @@ function setStore(folder) {
         if (!fingerprints[id]) throw Error("Local audio required");
       }
       state = {fingerprints,limit:state.limit,blend:state.blend,tracks:state.tracks.map(
-        ({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass})=>({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueLength,queueBlend,queueBass}))};
+        ({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass})=>({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass}))};
     }
     const json = JSON.stringify({ ...state, version: 1, sources });
     await fs.mkdir(folder, {recursive:true});

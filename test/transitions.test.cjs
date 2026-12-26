@@ -210,3 +210,22 @@ test("cue audition uses planned speed, starts solo and never changes the queue",
   assert.ok(plan.events[1].nextMix);
   assert.equal(auditionCue(planQueue([songs[0],{...songs[1],queueLength:2}]),1).duration,2);
 });
+
+test("fixed source end survives tempo changes, repeats and tail auditions",()=>{
+  const {queueForPlays,auditionCue,timingCue}=require("../transitions.js");
+  const track={...songs[1],bpm:125,queueCue:5,queueEnd:22};
+  const once=planQueue([songs[0],track],10);
+  const live=queueForPlays(once,2,10,8);
+  for(const i of [1,3]) {
+    const e=live.events[i];
+    assert.equal(e.rate,0.96);
+    assert.equal(e.offset+e.length*e.rate,22);
+    const tail=auditionCue(live,i,true).events[0];
+    assert.equal(tail.offset+tail.length*tail.rate,22);
+    assert.equal(tail.length,6);
+  }
+  assert.equal(timingCue(songs[0],0,true,3.1,60),3.5);
+  assert.equal(timingCue(songs[0],60,true,3.1,60),60);
+  for(const queueEnd of [5,5.5,61,Infinity]) assert.throws(()=>planQueue([songs[0],{...track,queueEnd}]));
+  assert.throws(()=>planQueue([songs[0],{...track,queueLength:10}]));
+});

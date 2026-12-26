@@ -157,12 +157,15 @@ function planQueue(sources, limit=0, blendBeats=16) {
     const cue=t.queueCue ?? (t.cued ? t.offset : 0);
     if ((t.queueBlend!=null && ![0,4,8,16,32].includes(t.queueBlend)) ||
         (t.queueBass!=null && typeof t.queueBass!=="boolean")) throw Error("Check transition for "+t.title);
+    if (t.queueEnd!=null && (!Number.isFinite(t.queueEnd) || t.queueCue==null ||
+        t.queueLength!=null || t.queueEnd>t.duration || t.queueEnd-cue<1))
+      throw Error("Set an end at least one second after the start and within "+t.title);
     if (t.queueLength!=null && (!Number.isFinite(t.queueLength) || (t.queueLength!==0 && t.queueLength<1)))
       throw Error("Choose at least one second or full length for "+t.title);
     if (!Number.isFinite(cue) || cue<0 || !Number.isFinite(t.duration) || t.duration-cue<1)
       throw Error("Leave at least one second after the cue for "+t.title);
-    return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.duration,
-      beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueLength,
+    return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.queueEnd ?? t.duration,
+      beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueEnd!=null ? 0 : t.queueLength,
       queueBlend:t.queueBlend, queueBass:t.queueBass, uncertain:t.uncertain,
       analysis:t.audio.analysis, key:t.key || t.audio.analysis?.key};
   });
@@ -233,24 +236,24 @@ function queueForPlays(plan,plays,limit,blend) {
 }
 
 // A cue is measured in source seconds. Preserve the last second for playback.
-function timingCue(track,seconds,snap=false) {
-  const last=Math.max(0,track.duration-1);
-  const clamp=value=>Math.max(0,Math.min(last,value));
+function timingCue(track,seconds,snap=false,first=0,last=Math.max(0,track.duration-1)) {
+  const clamp=value=>Math.max(first,Math.min(last,value));
   if (!Number.isFinite(seconds)) throw Error("Invalid cue");
   if (!snap || !(track.bpm>=40 && track.bpm<=300)) return clamp(seconds);
   const beat=60/track.bpm, origin=track.offset || 0;
-  const firstBeat=Math.ceil(-origin/beat), lastBeat=Math.floor((last-origin)/beat);
+  const firstBeat=Math.ceil((first-origin)/beat), lastBeat=Math.floor((last-origin)/beat);
   if (firstBeat>lastBeat) return clamp(seconds);
   const n=Math.min(lastBeat,Math.max(firstBeat,Math.round((seconds-origin)/beat)));
   return clamp(origin+n*beat);
 }
 
-function auditionCue(plan,index) {
+function auditionCue(plan,index,tail=false) {
   const event=plan.events[index];
   if (!plan.queue || !event) throw Error("Select a queue track.");
   const length=Math.min(6,event.length);
   return {queue:true,audition:true,bpm:event.bpm,duration:length,events:[
-    {...event,start:0,end:length,length,mix:null,nextMix:null}
+    {...event,start:0,end:length,length,mix:null,nextMix:null,
+      offset:event.offset+(tail ? (event.length-length)*event.rate : 0)}
   ]};
 }
 
