@@ -1,4 +1,4 @@
-# DJ System 3.8.0
+# DJ System 3.9.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -62,6 +62,16 @@ Open **Timing** on the incoming song. **Blend into song** follows the queue defa
 **Bass swap** defaults to **Auto**, which checks the bass in both tracks. **On when synced** requests the swap regardless of bass levels. Both modes require at least two aligned beats. **Off** leaves bass unchanged.
 
 The editor reports the planned overlap. For the opener, this describes the first return when the queue repeats. Choose **Apply**, then **Listen** or **Listen to return** to hear the transition on the master output. These choices follow the incoming song through reordering, saved queues, live playback and WAV exports.
+
+### Shape each crossfade
+
+Open **Assistant → Preview queue → Timing** on the incoming track and choose **Entry curve**.
+
+- **Equal power** keeps the original sine-shaped crossfade, with each song at about 71% gain halfway through.
+- **Linear** moves both faders at a constant rate. Both reach 50% halfway through, which can soften a busy overlap.
+- **Smooth** follows an equal-power curve with slower changes near the edges and a faster handoff through the middle.
+
+The graph shows relative gain before track level trims, with pink for the outgoing song and mint for the incoming song. **Hear entry** plays the edited curve. **Hear exit** uses the following song's curve. A white line tracks progress during these previews and in the live queue. **Apply** updates the preview. **Save preview** preserves the curves for future sets. The same shapes apply to live repeats and WAV exports. Older slots default to equal power.
 
 ## Export a queue to WAV
 
