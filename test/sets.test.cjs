@@ -50,7 +50,7 @@ test("queue slots preserve order and cues across restarts without replacing deck
   const store=setStore(dir);
   const ref=store.register({kind:"file",filename:file});
   const a={ref,title:"A",offset:3,queueCue:2,queueEnd:10,bpm:128,cued:true,genre:"House",key:{root:1,minor:true}};
-  const b={...a,title:"B",offset:0,cued:false,queueCue:0.25,queueEnd:undefined,queueLength:12,queueBlend:0,queueBass:false};
+  const b={...a,title:"B",offset:0,cued:false,queueCue:0.25,queueEnd:undefined,queueLength:12,queueBlend:0,queueBass:false,queueCurve:'linear'};
   delete b.queueEnd;
   const state={limit:30,blend:8,tracks:[b,a,b]};
   await store.save(1,{decks:[a,null,null],playlist:[],favorites:[]});

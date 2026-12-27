@@ -58,6 +58,7 @@ function setStore(folder) {
         if (source?.kind!=="file" || !path.isAbsolute(source.filename) || typeof t.title!=="string" ||
             (t.queueCue!=null && (!Number.isFinite(t.queueCue) || t.queueCue<0)) ||
             (t.queueBlend!=null && ![0,4,8,16,32].includes(t.queueBlend)) ||
+            (t.queueCurve!=null && !["power","smooth","linear"].includes(t.queueCurve)) ||
             (t.queueBass!=null && typeof t.queueBass!=="boolean") ||
             (t.queueEnd!=null && (!Number.isFinite(t.queueEnd) || !Number.isFinite(t.queueCue) ||
               t.queueEnd-t.queueCue<1 || t.queueLength!=null)) ||
@@ -94,7 +95,7 @@ function setStore(folder) {
         if (!fingerprints[id]) throw Error("Local audio required");
       }
       state = {fingerprints,limit:state.limit,blend:state.blend,tracks:state.tracks.map(
-        ({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass})=>({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass}))};
+        ({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass,queueCurve})=>({ref,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass,queueCurve}))};
     }
     const json = JSON.stringify({ ...state, version: 1, sources });
     await fs.mkdir(folder, {recursive:true});

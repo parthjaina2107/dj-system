@@ -278,3 +278,32 @@ test("preview returns from either end of a two-track queue",()=>{
   assert.equal(a.events[1].mix.sync,false);
   assert.equal(plan.events.length,2);
 });
+
+test("crossfade shapes are monotone and complementary across every automation segment",()=>{
+  const {fadeLevel}=require("../transitions.js");
+  for (const curve of ["linear","power","smooth"]) {
+    assert.equal(fadeLevel(0,curve),0);
+    assert.equal(fadeLevel(1,curve),1);
+    for(let i=1;i<=32;i++) {
+      const a=fadeLevel(i/32,curve), b=fadeLevel(1-i/32,curve);
+      assert.ok(a>=fadeLevel((i-1)/32,curve));
+      assert.ok(Math.abs((curve==="linear" ? a+b : a*a+b*b)-1)<1e-12);
+    }
+  }
+  assert.ok(fadeLevel(0.25,"smooth")<fadeLevel(0.25,"power"));
+  assert.equal(fadeLevel(0.5),fadeLevel(0.5,"power"));
+});
+test("incoming choice drives both faders, repeated entries and audition clips",()=>{
+  const {automateHandoff,queueForPlays,auditionBoundary}=require("../transitions.js");
+  const plan=planQueue([{...songs[0],queueCurve:"smooth"},{...songs[1],queueCurve:"linear"}]);
+  const live=queueForPlays(plan,2,0,16);
+  assert.equal(live.events[1].nextMix.curve,"smooth");
+  assert.equal(auditionBoundary(plan,0,false,0,16).events[1].mix.curve,"smooth");
+  for(const e of plan.events){
+    const values=new Map();
+    const param={cancelScheduledValues(){},setValueAtTime(){},linearRampToValueAtTime(v,t){values.set(t,v)}};
+    automateHandoff(param,{...param,linearRampToValueAtTime(){}},0,e,e.nextMix,e.start,e.end,0);
+    assert.equal(values.get(56),0.5);
+  }
+  assert.throws(()=>planQueue([songs[0],{...songs[1],queueCurve:"bad"}]));
+});

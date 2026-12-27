@@ -55,9 +55,9 @@ function automateHandoff(gain,low,base,step,next,start,end,now) {
   const {trim,length,mix}=step;
   gain.cancelScheduledValues(start);
   gain.setValueAtTime(0,start);
-  if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true);
+  if (mix) crossfadeVoice(gain,start,mix.overlap,trim,true,mix.curve);
   else gain.linearRampToValueAtTime(trim,start+Math.min(0.04,length/4));
-  if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false);
+  if (next) crossfadeVoice(gain,end-next.overlap,next.overlap,trim,false,next.curve);
   else {
     gain.setValueAtTime(trim,end-Math.min(1.2,length/4));
     gain.linearRampToValueAtTime(0,end);
@@ -75,12 +75,19 @@ function automateHandoff(gain,low,base,step,next,start,end,now) {
   }
 }
 
-function crossfadeVoice(param,start,duration,trim,incoming) {
+// Both voices use complementary phases of the same curve.
+function fadeLevel(phase,curve) {
+  if (curve==="linear") return phase;
+  if (curve==="smooth") phase=phase*phase*(3-2*phase);
+  return Math.sin(phase*Math.PI/2);
+}
+
+function crossfadeVoice(param,start,duration,trim,incoming,curve) {
   // Linear segments support cancelling at any instant, including mid-fade.
   param.setValueAtTime(incoming ? 0 : trim,start);
   for (let n=1;n<=32;n++) {
     const phase = incoming ? n/32 : (32-n)/32;
-    param.linearRampToValueAtTime(trim*Math.sin(phase*Math.PI/2),start+duration*n/32);
+    param.linearRampToValueAtTime(trim*fadeLevel(phase,curve),start+duration*n/32);
   }
 }
 
@@ -136,7 +143,7 @@ function planSequence(tracks, limit, smartOrder=false, blendBeats=16) {
       const tail=sectionStats(outgoing,prev.offset+(prev.length-overlap)*prev.rate,overlap*prev.rate);
       const head=sectionStats(track,offset,overlap*rate);
       const swap=track.queueBass ?? (head?.bass>0.12 && tail?.bass>0.12);
-      item.mix={overlap,sync:aligned,clash,bassSwap:aligned && overlap>=2*beat && swap};
+      item.mix={overlap,curve:track.queueCurve ?? 'power',sync:aligned,clash,bassSwap:aligned && overlap>=2*beat && swap};
     }
     item.end=item.start+length;
     items.push(item);
@@ -156,6 +163,7 @@ function planQueue(sources, limit=0, blendBeats=16) {
     if (t.bpm!=null && !(t.bpm>=40 && t.bpm<=300)) throw Error("Check BPM for "+t.title);
     const cue=t.queueCue ?? (t.cued ? t.offset : 0);
     if ((t.queueBlend!=null && ![0,4,8,16,32].includes(t.queueBlend)) ||
+        (t.queueCurve!=null && !["power","smooth","linear"].includes(t.queueCurve)) ||
         (t.queueBass!=null && typeof t.queueBass!=="boolean")) throw Error("Check transition for "+t.title);
     if (t.queueEnd!=null && (!Number.isFinite(t.queueEnd) || t.queueCue==null ||
         t.queueLength!=null || t.queueEnd>t.duration || t.queueEnd-cue<1))
@@ -166,7 +174,7 @@ function planQueue(sources, limit=0, blendBeats=16) {
       throw Error("Leave at least one second after the cue for "+t.title);
     return {letter:t.letter || i+1, bpm:t.bpm, rate:1, duration:t.queueEnd ?? t.duration,
       beatOrigin:t.offset, hasCue:t.queueCue!=null || t.cued, cue, queueLength:t.queueEnd!=null ? 0 : t.queueLength,
-      queueBlend:t.queueBlend, queueBass:t.queueBass, uncertain:t.uncertain,
+      queueCurve:t.queueCurve, queueBlend:t.queueBlend, queueBass:t.queueBass, uncertain:t.uncertain,
       analysis:t.audio.analysis, key:t.key || t.audio.analysis?.key};
   });
   const items=planSequence(tracks,limit,false,blendBeats);
@@ -293,4 +301,4 @@ function auditionBoundary(plan,index,outgoing,limit,beats) {
   return {...clip,focus:outgoing ? 0 : 1,wrap};
 }
 
-if (typeof module!=="undefined") module.exports={auditionBoundary,cueWindow,beatSelectionEnd,auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
+if (typeof module!=="undefined") module.exports={fadeLevel,automateHandoff,auditionBoundary,cueWindow,beatSelectionEnd,auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
