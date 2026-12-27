@@ -281,4 +281,16 @@ function beatSelectionEnd(track,start,beats) {
   return Math.min(track.duration,start+seconds);
 }
 
-if (typeof module!=="undefined") module.exports={cueWindow,beatSelectionEnd,auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};
+// Preview a single boundary, using a second pass only at the queue edges.
+function auditionBoundary(plan,index,outgoing,limit,beats) {
+  if (!plan.queue || plan.audition || !Number.isInteger(index) || !plan.events[index])
+    throw Error("Select a queue track.");
+  const edge=index+(outgoing ? 1 : 0);
+  const count=plan.events.length;
+  const wrap=edge===0 || edge===count;
+  const source=wrap ? queueForPlays(plan,2,limit,beats) : plan;
+  const clip=auditionQueue(source,edge || count);
+  return {...clip,focus:outgoing ? 0 : 1,wrap};
+}
+
+if (typeof module!=="undefined") module.exports={auditionBoundary,cueWindow,beatSelectionEnd,auditionCue,timingCue,queueForPlays,suggestQueue,auditionQueue,planQueue,planSequence,pickEntry,sectionStats};

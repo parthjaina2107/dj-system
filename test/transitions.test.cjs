@@ -252,3 +252,29 @@ test("beat presets keep the chosen start and reject incomplete phrases",()=>{
   assert.equal(beatSelectionEnd({...t,bpm:null},0,4),null);
   assert.equal(beatSelectionEnd({...t,bpm:300},0,4),null);
 });
+
+test("preview both sides of an edited track without applying edits",()=>{
+  const {auditionBoundary}=require("../transitions.js");
+  const plan=planQueue([songs[0],{...songs[1],queueCue:8,queueEnd:20,queueBlend:4},songs[2]],30,8);
+  const incoming=auditionBoundary(plan,1,false,30,8);
+  const outgoing=auditionBoundary(plan,1,true,30,8);
+  assert.equal(incoming.events[incoming.focus].offset,8);
+  assert.equal(incoming.events[1].mix.overlap,2);
+  assert.equal(outgoing.events[1].mix.overlap,4);
+  const focus=outgoing.events[outgoing.focus];
+  assert.equal(focus.offset+focus.length*focus.rate,20);
+  assert.equal(plan.events[1].length,12);
+  assert.equal(outgoing.wrap,false);
+  assert.throws(()=>auditionBoundary(plan,-1,true,30,8));
+});
+test("preview returns from either end of a two-track queue",()=>{
+  const {auditionBoundary}=require("../transitions.js");
+  const plan=planQueue([{...songs[0],queueBlend:0},songs[1]],30,8);
+  const a=auditionBoundary(plan,0,false,30,8);
+  const b=auditionBoundary(plan,1,true,30,8);
+  assert.ok(a.wrap && b.wrap);
+  assert.deepEqual(a.events,b.events);
+  assert.deepEqual(a.events.map(e=>e.lane),[1,2]);
+  assert.equal(a.events[1].mix.sync,false);
+  assert.equal(plan.events.length,2);
+});
