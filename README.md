@@ -1,4 +1,4 @@
-# DJ System 3.7.0
+# DJ System 3.8.0
 
 DJ System is a Windows desktop mixer with three decks. Waves and Orbit follow the mix clock, with ripples and particle bursts on bass hits.
 
@@ -48,6 +48,12 @@ Click **4**, **8**, **16** or **32** under **Beats** to set the end that many be
 In **Timing**, choose **Edit end**, then click or drag the waveform. You can also type the **End in song** value in seconds. The pink line marks the start and the mint line marks the end. **Snap** and the beat buttons move the selected point. **Hear end** plays the last six seconds or the whole selection if shorter, through the master output.
 
 A fixed end keeps the same section of the original song even when Auto DJ changes its speed. For example, setting start to 15.5 and end to 27.5 selects 12 seconds of source audio. At a faster tempo, that section takes less than 12 seconds to play. Leave at least one second between the points. Setting **Play for** replaces the fixed end, and setting **End in song** replaces the play length. **Apply** updates the preview and **Save preview** stores both points.
+
+### Check both transitions before applying
+
+In **Timing**, edit the cue, end, length or blend, then use **Hear entry** to preview the previous song mixing into your draft. **Hear exit** previews your draft mixing into the next song. The exit uses the next song's blend settings. The opener and final song offer **Hear return in** and **Hear return out** so you can check the repeat transition even when live playback is set to one pass.
+
+Pause the decks before previewing. Playback uses the master output, including recordings. The preview shows both song titles, the overlap and the transition type. The white playhead follows the edited song when it is audible and within the waveform view. **Stop blend** or Escape returns to the draft. **Apply** keeps changes and **Cancel** discards them.
 
 ### Choose how a song enters
 
