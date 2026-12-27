@@ -68,9 +68,11 @@ app.whenReady().then(async()=>{
       $("#timing-cue").value="15.5";
       $("#timing-end").value="27.5";
       $("#timing-blend").value="0";
+      $("#timing-curve").value="smooth";
       $("#timing-apply").click();
       document.querySelectorAll("#plan-output .timing")[1].click();
       $("#timing-blend").value="4";
+      $("#timing-curve").value="linear";
       $("#timing-bass").value="off";
       $("#timing-apply").click()`);
     await js(`$("#plan-output .timing").click();$("#point-end").click();
@@ -83,6 +85,7 @@ app.whenReady().then(async()=>{
     await wait("$('#cue-listen').textContent==='Hear end'");
     await js("$('#draft-out').click()");
     await wait("$('#draft-out').textContent==='Stop blend'");
+    await wait("$('#fade-chart').dataset.shape==='linear'");
     await wait("$('#draft-status').hidden && $('#draft-out').textContent==='Hear exit'");
     console.log("Draft exit preview completed");
     await js("$('#timing-cancel').click()");
@@ -144,7 +147,7 @@ app.whenReady().then(async()=>{
     assert.equal(await js("$('#live-plays').value"),"1");
     await js(`$("#live-plays").value="2";$("#live-plays").dispatchEvent(new Event("change"))`);
     assert.equal(await js("$('#export-plays').value"),"2");
-    assert.match(await js("$('#return-detail').textContent"),/Short fade/);
+    assert.match(await js("$('#return-detail').textContent"),/Short fade.*Smooth/);
   }
   web.debugger.detach();
   console.log(await js("$('#blend-plan').textContent"));

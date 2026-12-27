@@ -1865,6 +1865,7 @@
       autoButton.title = "Stop performance";
       updateStageBpm();
       updateMixButton();
+      return set.origin;
     } catch (err) { finishSet(false); throw err; }
   }
 

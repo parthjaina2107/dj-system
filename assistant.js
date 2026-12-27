@@ -8,15 +8,26 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   const tags = new WeakMap();
   const extras = [];
   const history = [];
-  let listening = false, activePreview;
+  let listening = false, activePreview, previewTimer;
   function remember() {
     if (history.length>=30) history.shift();
     history.push(order.slice());
   }
+  function showPreview(clip,elapsed) {
+    const e=clip.events[clip.focus ?? 0], slider=$("cue-slider"), line=$("cue-playhead");
+    const incoming=clip.events[1];
+    if (incoming) drawFade(chart,incoming.mix.curve,(elapsed-incoming.start)/incoming.mix.overlap);
+    const position=e.offset+(elapsed-e.start)*e.rate;
+    const fraction=(position-Number(slider.min))/(Number(slider.max)-Number(slider.min));
+    line.hidden=elapsed<e.start || elapsed>=e.end || fraction<0 || fraction>1;
+    if (!line.hidden) line.style.left=(100*fraction)+"%";
+  }
   function finishListening() {
     if (listening==="cue") {
+      clearInterval(previewTimer);
       $("cue-playhead").hidden=true;
       $("draft-status").hidden=true;
+      drawFade(chart,curve.value || "power");
       activePreview.textContent=activePreview.dataset.idle;
       activePreview.disabled=false;
       activePreview.setAttribute("aria-pressed","false");
@@ -155,9 +166,40 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   const timing=$("track-timing"), cue=$("timing-cue"), length=$("timing-length");
   const blend=$("timing-blend"), bass=$("timing-bass");
+  const curve=$("timing-curve"), chart=$("fade-chart"), liveFade=$("live-fade");
+  const curveNames={power:"Equal power",linear:"Linear",smooth:"Smooth"};
+  const lastFade=new WeakMap();
+  function drawFade(canvas,shape="power",phase=null) {
+    if (phase!=null) phase=Math.max(0,Math.min(1,phase));
+    const previous=lastFade.get(canvas);
+    if (previous?.shape===shape && previous.phase===phase) return;
+    lastFade.set(canvas,{shape,phase});
+    const ctx=canvas.getContext("2d"), w=canvas.width, h=canvas.height;
+    if (canvas.dataset.shape!==shape) {
+      canvas.dataset.shape=shape;
+      canvas.setAttribute("aria-label",curveNames[shape]+" crossfade, pink outgoing and mint incoming");
+    }
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle="#ffffff20";
+    for (let n=1;n<4;n++) ctx.fillRect(n*w/4,0,2,h);
+    for (const incoming of [false,true]) {
+      ctx.beginPath();
+      ctx.strokeStyle=incoming ? "#9cffe6" : "#ff92ce";
+      ctx.lineWidth=4;
+      for(let n=0;n<=32;n++) {
+        const level=fadeLevel(incoming ? n/32 : 1-n/32,shape);
+        ctx.lineTo(8+(w-16)*n/32, h-8-(h-16)*level);
+      }
+      ctx.stroke();
+    }
+    if (phase!=null) {
+      ctx.fillStyle="#fff";
+      ctx.fillRect(6+(w-16)*phase,0,4,h);
+    }
+  }
   function mixLabel(mix) {
     return (mix.sync ? "Beat sync" : "Short fade") + " · " + mix.overlap.toFixed(2) + "s" +
-      (mix.bassSwap ? " · Bass swap" : "");
+      (mix.bassSwap ? " · Bass swap" : "") + " · " + curveNames[mix.curve ?? "power"];
   }
   function timingLabel(e) {
     return "From " + e.offset.toFixed(2) + "s · Play " + e.length.toFixed(2) + "s";
@@ -183,6 +225,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       view=null;
       if (draftPlan) draw(draftPlan.events[i]);
     }
+    curve.value=t.queueCurve==="power" ? "" : (t.queueCurve ?? "");
     blend.value=t.queueBlend ?? "";
     bass.value=t.queueBass==null ? "" : t.queueBass ? "on" : "off";
     const wave=$("cue-wave"), ctx=wave.getContext("2d");
@@ -294,7 +337,9 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
         $("draft-status").textContent=clip.events.map(e=>e.track.title).join(" → ")+" · "+mixLabel(clip.events[1].mix);
       }
       try {
-        await play(clip);
+        const origin=await play(clip);
+        // Keep preview timing independent of the stage's animation frame rate.
+        previewTimer=setInterval(()=>showPreview(clip,context().currentTime-origin),33);
         control.textContent=solo ? (editingEnd ? "Stop end" : "Stop cue") : "Stop blend";
         control.disabled=false;
         control.setAttribute("aria-pressed","true");
@@ -304,6 +349,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     for (const control of [hear,entryButton,exitButton]) control.onclick=()=>playDraft(control);
     function draft() {
       draftPlan=null;
+      drawFade(chart,curve.value || "power");
       for (const b of presets) b.disabled=true;
       hear.disabled=entryButton.disabled=exitButton.disabled=true;
       const result=$("timing-result");
@@ -314,6 +360,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
       list[i]={...t,queueCue:cue.value==="" ? undefined : cue.valueAsNumber,
         queueEnd:end.value==="" ? undefined : end.valueAsNumber,
         queueLength:length.value==="" ? undefined : length.valueAsNumber,
+        queueCurve:curve.value || undefined,
         queueBlend:blend.value==="" ? undefined : Number(blend.value),
         queueBass:bass.value==="" ? undefined : bass.value==="on"};
       try {
@@ -361,7 +408,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     timing.showModal();
   }
   $("timing-cancel").onclick=()=>timing.close();
-  $("timing-reset").onclick=()=>{ cue.value=$("timing-end").value=length.value=blend.value=bass.value=""; $("timing-form").requestSubmit(); };
+  $("timing-reset").onclick=()=>{ cue.value=$("timing-end").value=length.value=blend.value=bass.value=curve.value=""; $("timing-form").requestSubmit(); };
   function preview() {
     livePlan = null;
     $("live-options").hidden = true;
@@ -421,7 +468,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
         if (plan.queue) {
           label.dataset.timing=timingLabel(e);
           const edit=button("Timing","Edit timing and transition for " + t.title,()=>editTiming(i));
-          edit.className=t.queueEnd!=null || t.queueCue!=null || t.queueLength!=null || t.queueBlend!=null || t.queueBass!=null ? "timing timing-edited" : "timing";
+          edit.className=t.queueEnd!=null || t.queueCue!=null || t.queueLength!=null || t.queueBlend!=null || t.queueBass!=null || t.queueCurve!=null ? "timing timing-edited" : "timing";
           edit.setAttribute("aria-label",edit.title);
           row.append(edit);
         }
@@ -575,8 +622,8 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   }
   $("save-queue").onclick = ()=>accessQueue(async id=>{
     if (!prepared?.queue) return;
-    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass})=>
-      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass}));
+    const tracks = order.map(({audio,title,bpm,offset,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass,queueCurve})=>
+      ({ref:audio.ref,title,bpm,offset:offset || 0,cued,uncertain,genre,key,queueCue,queueEnd,queueLength,queueBlend,queueBass,queueCurve}));
     const available = await api("available",tracks.map(t=>t.ref));
     const missing = tracks.find((_,i)=>!available?.[i]);
     if (missing) throw Error("Save requires local files. Check " + missing.title);
@@ -679,21 +726,14 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
   $("cancel-drop").onclick = () => drop(null);
   return {
     tick(set,now) {
-      if (set.performance.audition) {
-        if (listening==="cue") {
-          const e=set.performance.events[set.performance.focus ?? 0], slider=$("cue-slider"), line=$("cue-playhead");
-          const elapsed=now-set.origin;
-          const position=e.offset+(elapsed-e.start)*e.rate;
-          const fraction=(position-Number(slider.min))/(Number(slider.max)-Number(slider.min));
-          line.hidden=elapsed<e.start || elapsed>=e.end || fraction<0 || fraction>1;
-          if (!line.hidden) line.style.left=(100*fraction)+"%";
-        }
-        return;
-      }
+      if (set.performance.audition) return;
       const elapsed = Math.max(0,now-set.origin);
       const {events,duration:total,layered} = set.performance;
       const index = events.findLastIndex(e=>e.start<=elapsed);
       const current = events[index];
+      const fading=current.mix && elapsed-current.start<current.mix.overlap;
+      if (liveFade.hidden!==!fading) liveFade.hidden=!fading;
+      if (fading) drawFade(liveFade,current.mix.curve,(elapsed-current.start)/current.mix.overlap);
       const {plays,tracksPerPlay} = set.performance;
       const pass = plays ? "Pass " + (1+Math.floor(index/tracksPerPlay)) + "/" + plays + " · " : "";
       const label = pass + (layered ? "Stem layers" : (index+1) + "/" + events.length + " · " + current.track.title) +
@@ -709,6 +749,7 @@ function installAssistant({waveformPeaks,analysisSamples, decks, context, busy, 
     end(plan) {
       if (plan.audition) { finishListening(); return; }
       $("drop-form").hidden = false;
+      liveFade.hidden=true;
       $("live-plan").hidden = true;
       $("cancel-drop").hidden = true;
       $("drop-note").textContent = "";

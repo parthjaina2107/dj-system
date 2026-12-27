@@ -179,6 +179,7 @@
       </div>
     </section>
     <div id="live-plan" hidden>
+      <canvas id="live-fade" width="280" height="80" hidden aria-label="Live crossfade"></canvas>
       <strong id="plan-clock"></strong>
       <form id="drop-form">
         <input id="drop-command" aria-label="Drop command" value="Drop in 10 seconds">
@@ -598,6 +599,17 @@
             <option value="">Auto</option><option value="on">On when synced</option><option value="off">Off</option>
           </select>
         </label>
+      </div>
+      <div class="curve-editor">
+        <label>Entry curve
+          <select id="timing-curve">
+            <option value="">Equal power</option><option value="linear">Linear</option><option value="smooth">Smooth</option>
+          </select>
+        </label>
+        <div>
+          <canvas id="fade-chart" width="440" height="112" aria-label="Crossfade levels"></canvas>
+          <div class="curve-legend"><span>Outgoing</span><span>Incoming</span></div>
+        </div>
       </div>
       <p id="timing-result" role="status"></p>
       <div class="cue-tools" id="draft-blends">

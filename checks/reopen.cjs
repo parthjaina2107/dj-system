@@ -77,6 +77,7 @@ app.whenReady().then(async () => {
     $("#timing-cue").value="0.5";
     $("#timing-bass").value="off";
     $("#timing-blend").value="0";
+    $("#timing-curve").value="smooth";
     $("#timing-blend").dispatchEvent(new Event("input",{bubbles:true}));
     if (!$("#timing-bass").disabled || !$("#timing-result").textContent.includes("On repeat · Short fade"))
       throw Error("Wrong opener preview");
@@ -84,6 +85,7 @@ app.whenReady().then(async () => {
     const checkTiming=()=>$("#plan-output span").dataset.timing==="From 0.50s · Play 2.50s";
     if(!checkTiming()) throw Error("Edit failed");
     $("#plan-output .timing").click();
+    if ($("#fade-chart").dataset.shape!=="smooth") throw Error("Curve not displayed");
     $("#timing-reset").click();
     if(checkTiming()) throw Error("Reset failed");
     $("#undo-order").click();
@@ -107,6 +109,7 @@ app.whenReady().then(async () => {
        $(".deck[data-loaded=true]") || !$("#live-plan").hidden) throw Error("Incorrect queue restore");
     if($("#plan-output span").dataset.timing!=="From 0.50s · Play 2.50s") throw Error("Lost saved timing");
     $("#plan-output .timing").click();
+    if ($("#timing-curve").value!=="smooth") throw Error("Curve not restored");
     if ($("#timing-blend").value!=="0" || $("#timing-bass").value!=="off") throw Error("Transition not restored");
     $("#timing-cancel").click();
     $("#export-wav").click();
@@ -180,6 +183,7 @@ app.whenReady().then(async () => {
       throw Error($("#queue-message").textContent);
     $("#save-queue").click();wait(()=>$("#queue-message").textContent.includes("Saved 2"))`);
   const fixed=await setStore(path.join(dir,"sets")).openQueue(1);
+  if(fixed.tracks[0].queueCurve!=="smooth") throw Error("Repair lost curve");
   if(fixed.tracks[0].queueBlend!==0 || fixed.tracks[0].queueBass!==false) throw Error("Repair lost transition");
   if(fixed.tracks[0].queueCue!==0.5 || fixed.tracks[0].queueEnd!==3) throw Error("Repair lost timing");
   if(fixed.issues.length || fixed.tracks[1].offset!==1 || fixed.tracks[0].ref!==fixed.tracks[1].ref)

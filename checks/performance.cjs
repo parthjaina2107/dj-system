@@ -93,6 +93,10 @@ async function test(full,queue) {
     $("#timing-length").dispatchEvent(new Event("input",{bubbles:true}));
     if ($("#timing-end").value!=="") throw Error("Length did not clear fixed end");
     $("#timing-blend").value="0";
+    $("#timing-curve").value="linear";
+    $("#timing-curve").dispatchEvent(new Event("input",{bubbles:true}));
+    if ($("#fade-chart").dataset.shape!=="linear" || !$("#timing-result").textContent.includes("Linear"))
+      throw Error("Incorrect curve preview");
     $("#draft-in").click();
     await wait(()=>$("#draft-in").textContent==="Stop blend");
     if (!$("#draft-status").textContent.includes("Short fade") || !$("#draft-status").textContent.includes("extra3.wav"))
@@ -103,8 +107,10 @@ async function test(full,queue) {
     if (!$("#track-timing").open || !restored()) throw Error("Draft not restored on stop");
     $("#draft-out").click();
     await wait(()=>$("#draft-out").textContent==="Stop blend");
+    await wait(()=>$("#fade-chart").dataset.shape==="power");
     if (!$("#draft-status").textContent.includes("song1")) throw Error("Wrong outgoing track");
     await wait(()=>$("#draft-out").textContent==="Hear exit");
+    if ($("#fade-chart").dataset.shape!=="linear") throw Error("Draft curve lost");
     if (starts!==6 || !$("#draft-status").hidden || $("#timing-length").value!=="1.5")
       throw Error("Preview changed draft");
     $("#timing-cancel").click();
@@ -143,6 +149,7 @@ async function test(full,queue) {
     $("#run-plan").click();
     await wait(()=>!$("#live-plan").hidden);
     if (!$("#drop-form").hidden || starts!==3) throw Error("Wrong queue controls or sources");
+    await wait(()=>!$("#live-fade").hidden && $("#live-fade").dataset.shape==="power");
     await wait(()=>$("#plan-clock").textContent.includes("4/6"),10000);
     const data=new Float32Array(2048);
     meter.getFloatTimeDomainData(data);
