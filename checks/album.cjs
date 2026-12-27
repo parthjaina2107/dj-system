@@ -81,6 +81,10 @@ app.whenReady().then(async()=>{
       $("#cue-listen").click()`);
     await wait("$('#cue-listen').textContent==='Stop end'");
     await wait("$('#cue-listen').textContent==='Hear end'");
+    await js("$('#draft-out').click()");
+    await wait("$('#draft-out').textContent==='Stop blend'");
+    await wait("$('#draft-status').hidden && $('#draft-out').textContent==='Hear exit'");
+    console.log("Draft exit preview completed");
     await js("$('#timing-cancel').click()");
     console.log("Six-second MP3 end preview completed");
     assert.equal(await js("$('#plan-output span').dataset.timing"),"From 15.50s · Play 12.00s");

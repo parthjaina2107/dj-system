@@ -92,6 +92,21 @@ async function test(full,queue) {
     $("#timing-length").value="1.5";
     $("#timing-length").dispatchEvent(new Event("input",{bubbles:true}));
     if ($("#timing-end").value!=="") throw Error("Length did not clear fixed end");
+    $("#timing-blend").value="0";
+    $("#draft-in").click();
+    await wait(()=>$("#draft-in").textContent==="Stop blend");
+    if (!$("#draft-status").textContent.includes("Short fade") || !$("#draft-status").textContent.includes("extra3.wav"))
+      throw Error("Wrong return preview "+$("#draft-status").textContent);
+    await wait(()=>!$("#cue-playhead").hidden);
+    $("#track-timing").dispatchEvent(new Event("cancel",{cancelable:true}));
+    await wait(()=>$("#draft-in").textContent==="Hear return in");
+    if (!$("#track-timing").open || !restored()) throw Error("Draft not restored on stop");
+    $("#draft-out").click();
+    await wait(()=>$("#draft-out").textContent==="Stop blend");
+    if (!$("#draft-status").textContent.includes("song1")) throw Error("Wrong outgoing track");
+    await wait(()=>$("#draft-out").textContent==="Hear exit");
+    if (starts!==6 || !$("#draft-status").hidden || $("#timing-length").value!=="1.5")
+      throw Error("Preview changed draft");
     $("#timing-cancel").click();
     if (!restored() || original.join()!==labels().join()) throw Error("Cue draft leaked");
     starts=0;

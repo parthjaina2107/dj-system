@@ -500,6 +500,9 @@ input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; backg
 #track-timing #cue-slider { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; opacity:0; cursor:crosshair; }
 .cue-tools { display:flex; flex-wrap:wrap; gap:5px; margin-top:9px; }
 #track-timing .cue-tools button { padding:7px 10px; font-size:12px; }
+#draft-blends button { flex:1; background:#514197; }
+#track-timing #draft-status { overflow-wrap:anywhere; color:#bcfff2; }
+#track-timing .cue-tools button[aria-pressed="true"]:not(#cue-snap) { background:#ff92ce; color:#191536; }
 .cue-points { display:flex; gap:6px; margin-bottom:8px; }
 .cue-points button { flex:1; }
 #point-start[aria-pressed="true"] { background:#ff92ce; color:#191536; }

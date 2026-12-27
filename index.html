@@ -572,7 +572,7 @@
         <button type="button" data-count="4">4</button><button type="button" data-count="8">8</button>
         <button type="button" data-count="16">16</button><button type="button" data-count="32">32</button>
       </div>
-      <p>Preview plays up to 6 seconds on the master output, including recordings.</p>
+      <p>Solo previews play up to 6 seconds. All previews use the master output and are included in recordings.</p>
       <div class="transition-fields">
       <label>Start in song (seconds)
         <input id="timing-cue" type="number" min="0" step="any" placeholder="Use deck cue or Auto DJ">
@@ -600,6 +600,11 @@
         </label>
       </div>
       <p id="timing-result" role="status"></p>
+      <div class="cue-tools" id="draft-blends">
+        <button type="button" id="draft-in">Hear entry</button>
+        <button type="button" id="draft-out">Hear exit</button>
+      </div>
+      <p id="draft-status" role="status" hidden></p>
       <p id="timing-error" role="alert"></p>
       <footer>
         <button type="button" id="timing-reset">Reset all</button>
